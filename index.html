@@ -1,0 +1,2779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <meta name="tarot-build" content="2026-01-31-01">
+    <title>Mystic Tarot | 神秘塔罗</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- Markdown Renderer -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/lib/marked.umd.js" crossorigin="anonymous"></script>
+    
+    <style>
+        :root {
+            --card-width: clamp(120px, 20vw, 200px);
+            --card-height: calc(var(--card-width) * 1.75);
+            --bg-dark: #050510;
+            --accent-gold: #d4af37;
+            --accent-glow: rgba(212, 175, 55, 0.6);
+            --intro-card-w: clamp(72px, 7vw, 116px);
+            --intro-card-h: calc(var(--intro-card-w) * 1.75);
+        }
+
+        @media (max-width: 768px) and (orientation: portrait) {
+            :root {
+                --card-width: clamp(92px, 24vw, 150px);
+            }
+        }
+
+        @media (max-width: 480px) and (orientation: portrait) {
+            :root {
+                --card-width: clamp(86px, 26vw, 140px);
+            }
+        }
+
+        @media (orientation: landscape) and (max-height: 520px) {
+            :root {
+                --card-width: clamp(96px, 26vh, 140px);
+            }
+        }
+
+        /* Intro Animation Class - if needed, but we will use JS interpolation */
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            font-family: 'Cinzel', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #eee;
+            user-select: none;
+        }
+
+        /* Background Effects */
+        #stars-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.8;
+        }
+
+        #fog-layer {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 40%;
+            background: linear-gradient(to top, rgba(10,10,30, 0.9), transparent);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        #asset-loader {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: rgba(5, 5, 16, 0.92);
+            backdrop-filter: blur(6px);
+            pointer-events: auto;
+        }
+
+        #asset-progress-container {
+            width: min(320px, 80vw);
+            height: 8px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.08);
+        }
+
+        #asset-progress-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, rgba(212, 175, 55, 0.7), rgba(240, 230, 140, 0.9));
+            box-shadow: 0 0 10px rgba(212, 175, 55, 0.35);
+            transition: width 0.15s linear;
+        }
+
+        /* Main Game Container */
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            perspective: 1200px; /* Increased perspective for deeper look */
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #oracle-room {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 50% 28%, rgba(50, 63, 140, 0.25), transparent 26%),
+                radial-gradient(circle at 50% 69%, rgba(212, 175, 55, 0.2), transparent 18%),
+                linear-gradient(180deg, rgba(1,1,9,0.1), rgba(3,2,9,0.58));
+        }
+
+        #oracle-room::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            bottom: -9%;
+            width: min(1120px, 96vw);
+            height: 42vh;
+            transform: translateX(-50%) perspective(700px) rotateX(64deg);
+            border-radius: 50%;
+            background:
+                radial-gradient(circle at 50% 50%, rgba(255, 221, 124, 0.26), transparent 18%),
+                repeating-radial-gradient(circle at 50% 50%, rgba(212,175,55,0.32) 0 1px, transparent 2px 44px),
+                repeating-linear-gradient(28deg, transparent 0 48px, rgba(212,175,55,0.16) 49px 50px);
+            opacity: 0.72;
+            box-shadow: 0 0 80px rgba(212, 175, 55, 0.2);
+        }
+
+        /* 3D Scene for Cards */
+        #scene {
+            width: 100%;
+            height: 60vh;
+            position: relative;
+            transform-style: preserve-3d;
+            /* removed transition, we handle it in JS loop */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Card Styles */
+        .card-wrapper {
+            position: absolute;
+            width: var(--card-width);
+            height: var(--card-height);
+            transform-style: preserve-3d;
+            transition: transform 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94), box-shadow 0.3s;
+            cursor: pointer;
+            border-radius: 15px;
+        }
+
+        .card-wrapper.selected {
+            box-shadow: 0 0 30px var(--accent-glow);
+            z-index: 100;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.8s;
+            transform-style: preserve-3d;
+            border-radius: 15px;
+        }
+
+        .card-wrapper.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 15px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            overflow: hidden;
+            border: 2px solid #333;
+        }
+
+        .card-back {
+            background-color: #100915;
+            background-size: cover;
+            background-position: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* Elaborate back design using CSS pseudo-elements */
+        .card-back::after {
+            content: none;
+        }
+
+        .card-front {
+            background-color: #fff;
+            transform: rotateY(180deg);
+            background-size: cover;
+            background-position: center;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #header {
+            text-align: center;
+            text-shadow: 0 0 18px rgba(212, 175, 55, 0.42);
+            margin-top: 28px;
+        }
+        
+        h1 {
+            margin: 0;
+            font-weight: 700;
+            font-size: clamp(2.5rem, 5.2vw, 5.6rem);
+            letter-spacing: 0.18em;
+            color: var(--accent-gold);
+            font-family: "Cinzel", "Times New Roman", serif;
+            background: linear-gradient(180deg, #fff4bd 0%, #d4af37 45%, #8f641d 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            filter: drop-shadow(0 0 18px rgba(212,175,55,0.46));
+        }
+
+        .header-subtitle {
+            margin-top: 12px;
+            color: rgba(240, 230, 190, 0.78);
+            font-family: "Segoe UI", Tahoma, sans-serif;
+            font-size: clamp(1rem, 1.4vw, 1.35rem);
+            letter-spacing: 0.42em;
+            text-shadow: 0 0 10px rgba(212, 175, 55, 0.32);
+        }
+
+        #status-text {
+            text-align: center;
+            font-size: clamp(1.25rem, 1.8vw, 1.75rem);
+            color: #f7edd0;
+            margin-top: 14px;
+            font-family: "Segoe UI", Tahoma, sans-serif;
+            letter-spacing: 0.08em;
+            text-shadow: 0 0 14px rgba(0,0,0,0.9), 0 0 18px rgba(212,175,55,0.28);
+        }
+
+        #controls {
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            background: transparent;
+            border: 1px solid var(--accent-gold);
+            color: var(--accent-gold);
+            padding: 10px 30px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 30px;
+        }
+
+        .btn:hover {
+            background: var(--accent-gold);
+            color: #000;
+            box-shadow: 0 0 20px var(--accent-glow);
+        }
+
+        #webcam-preview {
+            position: absolute;
+            left: 28px;
+            bottom: 28px;
+            width: min(280px, 28vw);
+            height: min(190px, 19vw);
+            border: 1px solid rgba(245, 213, 128, 0.72);
+            opacity: 0.82;
+            border-radius: 16px;
+            transform: scaleX(-1); /* Mirror */
+            z-index: 100;
+            object-fit: cover;
+            background: rgba(0,0,0,0.32);
+            box-shadow:
+                0 0 0 1px rgba(255,255,255,0.08) inset,
+                0 0 22px rgba(212, 175, 55, 0.25),
+                0 16px 42px rgba(0,0,0,0.52);
+            backdrop-filter: blur(4px);
+        }
+
+        #interpretation-modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            max-width: 800px;
+            max-height: 80%;
+            background: rgba(10, 10, 20, 0.95);
+            border: 1px solid var(--accent-gold);
+            padding: 30px;
+            border-radius: 20px;
+            color: #eee;
+            overflow-y: auto;
+            display: none; /* Hidden by default */
+            pointer-events: auto;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            z-index: 50;
+        }
+
+        #interpretation-modal.revealed {
+            animation: oracleReveal 0.9s ease-out both;
+        }
+
+        #interpretation-content {
+            line-height: 1.6;
+            font-size: 1.1rem;
+        }
+        
+        #interpretation-content h3 {
+            color: var(--accent-gold);
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+        }
+
+        .reading-note {
+            color: #b8b0a0;
+            font-size: 0.9rem;
+            border-left: 2px solid rgba(212, 175, 55, 0.65);
+            padding-left: 12px;
+            margin: 0 0 18px;
+        }
+
+        #mystic-reveal {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            pointer-events: none;
+            display: none;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at center, rgba(255, 245, 190, 0.28), rgba(212, 175, 55, 0.08) 28%, transparent 56%),
+                rgba(4, 4, 12, 0.72);
+        }
+
+        #mystic-reveal.active {
+            display: block;
+            animation: revealFade 1.45s ease-out both;
+        }
+
+        #mystic-reveal::before,
+        #mystic-reveal::after {
+            content: '';
+            position: absolute;
+            top: -10%;
+            width: 52%;
+            height: 120%;
+            background:
+                linear-gradient(90deg, rgba(5, 5, 16, 0.96), rgba(24, 19, 39, 0.86), rgba(212, 175, 55, 0.18)),
+                repeating-linear-gradient(115deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 16px);
+            box-shadow: 0 0 70px rgba(212, 175, 55, 0.24);
+            filter: blur(0.2px);
+        }
+
+        #mystic-reveal::before {
+            left: 0;
+            transform-origin: left center;
+            animation: veilLeft 1.35s cubic-bezier(.2,.78,.18,1) both;
+        }
+
+        #mystic-reveal::after {
+            right: 0;
+            transform-origin: right center;
+            animation: veilRight 1.35s cubic-bezier(.2,.78,.18,1) both;
+        }
+
+        .sigil-burst {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: min(48vw, 420px);
+            aspect-ratio: 1;
+            border: 1px solid rgba(240, 230, 140, 0.75);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 30px rgba(212, 175, 55, 0.5), inset 0 0 28px rgba(212, 175, 55, 0.22);
+            animation: sigilOpen 1.35s ease-out both;
+        }
+
+        .sigil-burst::before,
+        .sigil-burst::after {
+            content: '';
+            position: absolute;
+            inset: 14%;
+            border: 1px solid rgba(255, 255, 255, 0.42);
+            transform: rotate(45deg);
+        }
+
+        .sigil-burst::after {
+            inset: 28%;
+            border-radius: 50%;
+            transform: rotate(-20deg);
+        }
+
+        @keyframes revealFade {
+            0% { opacity: 0; }
+            12% { opacity: 1; }
+            82% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+        @keyframes veilLeft {
+            0% { transform: translateX(0) skewX(0deg); }
+            100% { transform: translateX(-78%) skewX(-8deg); }
+        }
+
+        @keyframes veilRight {
+            0% { transform: translateX(0) skewX(0deg); }
+            100% { transform: translateX(78%) skewX(8deg); }
+        }
+
+        @keyframes sigilOpen {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3) rotate(0deg); }
+            35% { opacity: 1; }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35) rotate(160deg); }
+        }
+
+        @keyframes oracleReveal {
+            0% { opacity: 0; transform: translate(-50%, -44%) scale(0.96); filter: blur(8px); }
+            100% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: blur(0); }
+        }
+
+        /* Hand Gesture Guide */
+            #gesture-guide {
+                position: absolute;
+                bottom: 150px;
+                left: 50%;
+                transform: translateX(-50%);
+                display: none; /* Removed based on user request */
+                gap: 20px;
+                opacity: 0;
+                transition: opacity 0.5s;
+                pointer-events: none;
+                width: 100%;
+                justify-content: center;
+            }
+        
+        .guide-zone {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 30%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: rgba(212, 175, 55, 0.5);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none; /* Ensure no blocking */
+        }
+        
+        #zone-left { left: 0; justify-content: flex-start; padding-left: 50px; }
+        #zone-right { right: 0; justify-content: flex-end; padding-right: 50px; }
+        #zone-center { 
+            left: 30%; 
+            width: 40%; 
+            align-items: flex-end;
+            padding-bottom: 180px;
+        }
+
+        .guide-zone.active {
+            opacity: 1;
+            text-shadow: 0 0 20px var(--accent-gold);
+        }
+        
+        /* New Pulse Animation */
+        @keyframes pulseRing {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; border-width: 5px; }
+            100% { transform: translate(-50%, -50%) scale(2.0); opacity: 0; border-width: 0px; }
+        }
+        
+        .guide-icon {
+            width: 60px;
+            height: 60px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            border: 1px solid transparent;
+        }
+        
+        .guide-icon.active {
+            border-color: var(--accent-gold);
+            background: rgba(212, 175, 55, 0.2);
+            box-shadow: 0 0 15px var(--accent-glow);
+            transform: scale(1.2);
+        }
+
+        /* Cursor & Particles */
+        #hand-cursor {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--accent-gold);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1000;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px var(--accent-glow);
+            transition: width 0.2s, height 0.2s, background-color 0.2s;
+            display: none; /* Hidden until hand detected */
+        }
+        
+        /* Removed grabbing state as requested */
+        /* #hand-cursor.grabbing { ... } */
+
+        .cursor-trail {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: var(--accent-glow);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 999;
+            opacity: 0.8;
+            animation: fadeTrail 0.5s forwards;
+        }
+
+        @keyframes fadeTrail {
+            to { opacity: 0; transform: scale(0.2); }
+        }
+
+        .particle {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: #ffffff;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 2001;
+            animation: riseAndFade 0.8s ease-out forwards;
+            box-shadow: 0 0 10px #ffffff, 0 0 20px #ffffff;
+        }
+
+        @keyframes riseAndFade {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -150px) scale(0.2); opacity: 0; }
+        }
+
+        /* Charge Progress Bar */
+        #charge-progress-container {
+            width: 200px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+            margin: 10px auto;
+            overflow: hidden;
+            display: none; /* Hidden by default */
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 0 10px rgba(255,255,255,0.1);
+        }
+        
+        #charge-progress-bar {
+            width: 0%;
+            height: 100%;
+            background: #fff;
+            box-shadow: 0 0 10px #fff;
+            transition: width 0.1s linear;
+        }
+
+        /* Charge Ring */
+        #charge-ring {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border: 4px solid var(--accent-gold);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1001;
+            transform: translate(-50%, -50%) scale(0);
+            opacity: 0;
+            transition: transform 0.1s linear;
+        }
+
+        /* Picked Card Zone */
+        #picked-zone {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: none; /* Hidden initially */
+            gap: 20px;
+            z-index: 50;
+            pointer-events: none;
+        }
+
+        .picked-slot {
+            width: calc(var(--card-width) * 0.5);
+            height: calc(var(--card-height) * 0.5);
+            border: 2px dashed rgba(212, 175, 55, 0.3);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.3);
+            transition: all 0.5s;
+        }
+
+        @media (max-width: 480px) {
+            #picked-zone {
+                bottom: 20px;
+                gap: 12px;
+            }
+        }
+
+        .picked-slot.filled {
+            border-style: solid;
+            border-color: var(--accent-gold);
+            background: rgba(0,0,0,0.6);
+        }
+
+        .mini-card {
+            width: 100%;
+            height: 100%;
+            border-radius: 8px;
+            background-size: cover;
+            background-position: center;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+            animation: flyIn 0.5s ease-out;
+        }
+
+        @keyframes flyIn {
+            from { transform: translateY(-300px) scale(1.5); opacity: 0; }
+            to { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: var(--accent-gold);
+            animation: spin 1s linear infinite;
+            display: none;
+            margin: 20px auto;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        #quick-guide {
+            position: absolute;
+            top: 26px;
+            right: 28px;
+            z-index: 900;
+            width: min(410px, calc(100vw - 56px));
+            padding: 22px 24px 22px 26px;
+            border: 1px solid rgba(235, 196, 100, 0.58);
+            border-radius: 14px;
+            background:
+                radial-gradient(circle at 12% 14%, rgba(255, 231, 156, 0.18), transparent 30%),
+                linear-gradient(135deg, rgba(212,175,55,0.14), transparent 42%),
+                rgba(5, 5, 16, 0.68);
+            backdrop-filter: blur(12px);
+            box-shadow:
+                0 0 34px rgba(0,0,0,0.55),
+                inset 0 0 22px rgba(212,175,55,0.08);
+            color: #fff3d1;
+            pointer-events: none;
+        }
+
+        #quick-guide-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #f3cd65;
+            font-family: "Cinzel", "Times New Roman", serif;
+            font-size: clamp(1.18rem, 1.7vw, 1.55rem);
+            margin-bottom: 12px;
+            letter-spacing: 0.18em;
+            text-shadow: 0 0 16px rgba(212,175,55,0.45);
+        }
+
+        #quick-guide-title::before {
+            content: '✦';
+            color: #fff0b7;
+            font-size: 1rem;
+        }
+
+        #quick-guide ol {
+            margin: 0;
+            padding-left: 22px;
+            font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+            font-size: clamp(1.05rem, 1.35vw, 1.28rem);
+            line-height: 1.95;
+            font-weight: 600;
+        }
+
+        @media (max-width: 760px) {
+            #quick-guide {
+                width: min(300px, calc(100vw - 32px));
+                padding: 14px 16px;
+            }
+
+            #quick-guide ol {
+                font-size: 0.92rem;
+                line-height: 1.65;
+            }
+
+            #webcam-preview {
+                width: 180px;
+                height: 128px;
+                left: 16px;
+                bottom: 16px;
+            }
+        }
+
+        #opening-cinematic {
+            position: fixed;
+            inset: 0;
+            z-index: 1500;
+            display: none;
+            overflow: hidden;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 50% 64%, rgba(232, 178, 67, 0.24), transparent 18%),
+                radial-gradient(circle at 50% 32%, rgba(71, 76, 150, 0.36), transparent 31%),
+                linear-gradient(180deg, #010109 0%, #070716 47%, #05030a 100%);
+            opacity: 0;
+        }
+
+        #opening-cinematic.play {
+            display: block;
+            animation: cinematicHold 10s ease-in-out both;
+        }
+
+        #opening-cinematic::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(circle at 18% 42%, rgba(52, 49, 102, 0.24), transparent 20%),
+                radial-gradient(circle at 81% 45%, rgba(100, 74, 33, 0.18), transparent 22%),
+                repeating-linear-gradient(92deg, transparent 0 72px, rgba(255,255,255,0.035) 73px 74px);
+            opacity: 0.5;
+            animation: chamberBreathe 10s ease-in-out both;
+        }
+
+        .cinematic-goddess {
+            position: absolute;
+            inset: -5% -3% -8%;
+            opacity: 0;
+            background:
+                linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.12) 45%, rgba(0,0,0,0.7)),
+                url("女人1.png");
+            background-size: cover;
+            background-position: center 35%;
+            filter: brightness(0.08) saturate(0.72) blur(2px);
+            transform: scale(1.08);
+            animation: goddessAwaken 10s ease-in-out both;
+        }
+
+        .cinematic-goddess::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(circle at 50% 27%, rgba(255, 220, 130, 0.18), transparent 16%),
+                radial-gradient(circle at 50% 52%, rgba(0,0,0,0.05), rgba(0,0,0,0.54) 70%),
+                linear-gradient(90deg, rgba(0,0,0,0.82), transparent 24%, transparent 76%, rgba(0,0,0,0.82));
+            animation: goddessVeil 10s ease-in-out both;
+        }
+
+        .cinematic-goddess::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            top: 4%;
+            width: min(42vw, 520px);
+            aspect-ratio: 1;
+            transform: translateX(-50%);
+            border-radius: 50%;
+            background:
+                repeating-conic-gradient(from 0deg, rgba(212,175,55,0.18) 0deg 1deg, transparent 1deg 12deg),
+                radial-gradient(circle, transparent 58%, rgba(212,175,55,0.22) 59%, transparent 61%);
+            opacity: 0;
+            animation: haloTurn 10s linear both;
+        }
+
+        .cinematic-altar {
+            position: absolute;
+            left: 50%;
+            bottom: -3%;
+            width: min(1100px, 96vw);
+            height: 36vh;
+            transform: translateX(-50%) perspective(700px) rotateX(62deg);
+            background:
+                radial-gradient(circle at 50% 50%, rgba(255, 226, 134, 0.52), transparent 18%),
+                repeating-radial-gradient(circle at 50% 50%, rgba(212,175,55,0.4) 0 2px, transparent 3px 42px),
+                repeating-conic-gradient(from 0deg, transparent 0deg 9deg, rgba(255,216,112,0.22) 10deg 11deg),
+                linear-gradient(90deg, transparent, rgba(212,175,55,0.16), transparent);
+            border-radius: 50%;
+            opacity: 0;
+            animation: altarGlow 10s ease-in-out both;
+        }
+
+        .cinematic-altar::before,
+        .cinematic-altar::after {
+            content: '';
+            position: absolute;
+            inset: 12%;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 219, 135, 0.36);
+            background:
+                repeating-conic-gradient(from 40deg, transparent 0deg 14deg, rgba(255, 224, 142, 0.2) 15deg 16deg);
+            animation: altarRibbon 10s linear both;
+        }
+
+        .cinematic-altar::after {
+            inset: 24%;
+            animation-direction: reverse;
+            animation-duration: 7s;
+        }
+
+        .cinematic-card-fan {
+            position: absolute;
+            left: 50%;
+            bottom: 15%;
+            width: 1px;
+            height: 1px;
+            transform-style: preserve-3d;
+            perspective: 900px;
+        }
+
+        .cinematic-light-ribbons {
+            position: absolute;
+            left: 50%;
+            bottom: 5%;
+            width: min(980px, 96vw);
+            height: 28vh;
+            transform: translateX(-50%) perspective(780px) rotateX(66deg);
+            border-radius: 50%;
+            opacity: 0;
+            background:
+                repeating-conic-gradient(from 12deg, transparent 0deg 8deg, rgba(255, 229, 150, 0.26) 9deg 10deg, transparent 11deg 18deg),
+                radial-gradient(circle at 50% 50%, rgba(255, 232, 155, 0.2), transparent 24%);
+            mask-image: radial-gradient(circle, transparent 0 20%, #000 23% 56%, transparent 59%);
+            animation: ribbonReveal 10s ease-in-out both;
+        }
+
+        .cinematic-light-ribbons::before,
+        .cinematic-light-ribbons::after {
+            content: '';
+            position: absolute;
+            inset: 10%;
+            border-radius: 50%;
+            border-top: 2px solid rgba(255, 225, 142, 0.52);
+            border-left: 1px solid rgba(212, 175, 55, 0.25);
+            transform: rotate(0deg);
+            animation: ribbonSweep 4.8s linear infinite;
+        }
+
+        .cinematic-light-ribbons::after {
+            inset: 24%;
+            animation-duration: 6.4s;
+            animation-direction: reverse;
+            opacity: 0.75;
+        }
+
+        .cinematic-card {
+            position: absolute;
+            left: calc(var(--intro-card-w) / -2);
+            top: calc(var(--intro-card-h) / -2);
+            width: var(--intro-card-w);
+            height: var(--intro-card-h);
+            border-radius: 12px;
+            background-image: url("塔罗牌照片.jpg");
+            background-size: cover;
+            background-position: center;
+            border: 1px solid rgba(255, 224, 142, 0.65);
+            box-shadow:
+                0 0 18px rgba(255, 205, 92, 0.36),
+                0 18px 45px rgba(0,0,0,0.7);
+            transform: translateY(18px) rotate(0deg) scale(0.45);
+            opacity: 0;
+            animation: fanCardOpen 10s cubic-bezier(.2,.8,.18,1) both;
+        }
+
+        .cinematic-card.center {
+            box-shadow:
+                0 0 30px rgba(255, 219, 130, 0.82),
+                0 0 90px rgba(212, 175, 55, 0.55),
+                0 28px 60px rgba(0,0,0,0.75);
+            animation-name: centerCardRise;
+        }
+
+        .cinematic-title {
+            position: absolute;
+            left: 5vw;
+            bottom: 7vh;
+            max-width: min(520px, 60vw);
+            opacity: 0;
+            animation: titleReveal 10s ease-in-out both;
+        }
+
+        .cinematic-title small {
+            display: block;
+            color: #5ce5ff;
+            font: 700 0.78rem "Segoe UI", sans-serif;
+            letter-spacing: 4px;
+            margin-bottom: 10px;
+        }
+
+        .cinematic-title strong {
+            display: block;
+            color: #fff;
+            font-size: clamp(2.3rem, 5vw, 5.2rem);
+            line-height: 0.9;
+            letter-spacing: 2px;
+            text-shadow:
+                3px 0 0 rgba(255, 0, 48, 0.82),
+                -3px 0 0 rgba(0, 225, 255, 0.82),
+                0 0 26px rgba(255,255,255,0.35);
+        }
+
+        .cinematic-sparks {
+            position: absolute;
+            inset: 0;
+            background-image:
+                radial-gradient(circle, rgba(255,255,255,0.9) 0 1px, transparent 2px),
+                radial-gradient(circle, rgba(255, 205, 98,0.82) 0 1px, transparent 2px);
+            background-size: 150px 120px, 220px 180px;
+            opacity: 0;
+            animation: sparkDrift 10s linear both;
+        }
+
+        @keyframes cinematicHold {
+            0% { opacity: 0; }
+            7% { opacity: 1; }
+            88% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+        @keyframes chamberBreathe {
+            0% { transform: scale(1); opacity: 0.2; }
+            55% { transform: scale(1.04); opacity: 0.66; }
+            100% { transform: scale(1.02); opacity: 0.3; }
+        }
+
+        @keyframes goddessAwaken {
+            0% { opacity: 0; filter: brightness(0.04) saturate(0.55) blur(4px); transform: scale(1.1); }
+            18% { opacity: 0.36; filter: brightness(0.1) saturate(0.72) blur(3px); }
+            48% { opacity: 0.92; filter: brightness(0.48) saturate(0.92) blur(1px); transform: scale(1.045); }
+            76% { opacity: 1; filter: brightness(0.72) saturate(1.08) blur(0); transform: scale(1.02); }
+            100% { opacity: 0.18; filter: brightness(0.24) saturate(0.8) blur(2px); transform: scale(1.035); }
+        }
+
+        @keyframes goddessVeil {
+            0% { opacity: 0.96; }
+            48% { opacity: 0.62; }
+            76% { opacity: 0.38; }
+            100% { opacity: 0.85; }
+        }
+
+        @keyframes haloTurn {
+            0% { opacity: 0; transform: translateX(-50%) rotate(0deg) scale(0.84); }
+            35% { opacity: 0.45; }
+            76% { opacity: 0.82; transform: translateX(-50%) rotate(80deg) scale(1.02); }
+            100% { opacity: 0; transform: translateX(-50%) rotate(110deg) scale(1.05); }
+        }
+
+        @keyframes altarGlow {
+            0% { opacity: 0; filter: blur(8px); transform: translateX(-50%) perspective(700px) rotateX(62deg) scale(0.7); }
+            28% { opacity: 0.72; }
+            70% { opacity: 1; filter: blur(0); transform: translateX(-50%) perspective(700px) rotateX(62deg) scale(1.08); }
+            100% { opacity: 0; }
+        }
+
+        @keyframes altarRibbon {
+            0% { transform: rotate(0deg) scale(0.96); opacity: 0; }
+            24% { opacity: 0.7; }
+            80% { opacity: 0.95; }
+            100% { transform: rotate(170deg) scale(1.12); opacity: 0; }
+        }
+
+        @keyframes ribbonReveal {
+            0%, 12% { opacity: 0; transform: translateX(-50%) perspective(780px) rotateX(66deg) scale(0.78); }
+            35% { opacity: 0.55; }
+            78% { opacity: 0.9; transform: translateX(-50%) perspective(780px) rotateX(66deg) scale(1.05); }
+            100% { opacity: 0; transform: translateX(-50%) perspective(780px) rotateX(66deg) scale(1.12); }
+        }
+
+        @keyframes ribbonSweep {
+            0% { transform: rotate(0deg) scaleX(0.96); filter: blur(0); }
+            50% { filter: blur(0.6px); }
+            100% { transform: rotate(360deg) scaleX(1.04); filter: blur(0); }
+        }
+
+        @keyframes fanCardOpen {
+            0%, 18% { opacity: 0; transform: translateY(34px) rotate(0deg) scale(0.42); }
+            40% { opacity: 1; }
+            76% { opacity: 1; transform: var(--fan-transform); }
+            100% { opacity: 0; transform: var(--fan-transform); }
+        }
+
+        @keyframes centerCardRise {
+            0%, 14% { opacity: 0; transform: translateY(54px) rotate(0deg) scale(0.5); }
+            40% { opacity: 1; transform: translateY(-18px) rotate(0deg) scale(1.08); }
+            78% { opacity: 1; transform: translateY(-48px) rotate(0deg) scale(1.15); }
+            100% { opacity: 0; transform: translateY(-48px) rotate(0deg) scale(1.15); }
+        }
+
+        @keyframes titleReveal {
+            0%, 34% { opacity: 0; transform: translateY(18px); }
+            50%, 86% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-6px); }
+        }
+
+        @keyframes sparkDrift {
+            0% { opacity: 0; background-position: 0 40px, 0 0; }
+            28% { opacity: 0.45; }
+            82% { opacity: 0.72; background-position: 90px -80px, -120px -140px; }
+            100% { opacity: 0; background-position: 130px -120px, -170px -190px; }
+        }
+
+        @media (max-width: 760px) {
+            .cinematic-goddess {
+                width: min(76vw, 360px);
+                top: 8%;
+            }
+
+            .cinematic-title {
+                left: 7vw;
+                bottom: 5vh;
+                max-width: 76vw;
+            }
+
+            .cinematic-card-fan {
+                bottom: 19%;
+            }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #111;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Background Canvas -->
+    <canvas id="stars-canvas"></canvas>
+    <div id="fog-layer"></div>
+    <div id="oracle-room"></div>
+
+    <div id="asset-loader">
+        <div style="font-size: 1.25rem; color: var(--accent-gold); letter-spacing: 2px;">资源加载中 · v2026-01-31-01</div>
+        <div id="asset-progress-text" style="color: #ddd; font-size: 0.95rem;">0%</div>
+        <div id="asset-progress-container">
+            <div id="asset-progress-bar"></div>
+        </div>
+        <button id="asset-retry-btn" class="btn" style="display:none">重试加载</button>
+    </div>
+
+    <div id="opening-cinematic" aria-hidden="true">
+        <div class="cinematic-sparks"></div>
+        <div class="cinematic-goddess"></div>
+        <div class="cinematic-altar"></div>
+        <div class="cinematic-light-ribbons"></div>
+        <div class="cinematic-card-fan">
+            <div class="cinematic-card" style="--fan-transform: translate(-310px, 18px) rotate(-42deg) scale(0.9);"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(-236px, -16px) rotate(-31deg) scale(0.96);"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(-158px, -40px) rotate(-20deg) scale(1.02);"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(-78px, -56px) rotate(-10deg) scale(1.07);"></div>
+            <div class="cinematic-card center"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(78px, -56px) rotate(10deg) scale(1.07);"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(158px, -40px) rotate(20deg) scale(1.02);"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(236px, -16px) rotate(31deg) scale(0.96);"></div>
+            <div class="cinematic-card" style="--fan-transform: translate(310px, 18px) rotate(42deg) scale(0.9);"></div>
+        </div>
+        <div class="cinematic-title">
+            <small>GESTURE ORACLE INTERFACE</small>
+            <strong>MYSTIC<br>TAROT</strong>
+        </div>
+    </div>
+
+    <!-- UI Layer -->
+    <div id="ui-layer">
+        <div id="quick-guide">
+            <div id="quick-guide-title">灵视仪式</div>
+            <ol>
+                <li>单手张开，唤醒牌阵</li>
+                <li>单手握拳，停止洗牌</li>
+                <li>移动手掌，浏览命运之轮</li>
+                <li>两个手指掐一下，选中牌</li>
+                <li>三张齐聚后单手握拳揭示命运</li>
+            </ol>
+        </div>
+        <div id="hand-cursor"></div>
+        <div id="charge-ring"></div>
+        <div id="header">
+            <h1>灵视塔罗</h1>
+            <div class="header-subtitle">过去 · 现在 · 未来</div>
+            <div id="status-text">正在启动...</div>
+            <div id="charge-progress-container">
+                <div id="charge-progress-bar"></div>
+            </div>
+        </div>
+
+        <div id="picked-zone">
+            <div class="picked-slot" id="slot-0"></div>
+            <div class="picked-slot" id="slot-1"></div>
+            <div class="picked-slot" id="slot-2"></div>
+        </div>
+
+        <!-- Token Input Removed -->
+
+        <div id="gesture-guide">
+            <div id="zone-left" class="guide-zone">向右挥动 ➡</div>
+            <div id="zone-right" class="guide-zone">⬅ 向左挥动</div>
+            <div id="zone-center" class="guide-zone">
+                <div class="guide-icon" id="icon-select">🤏</div>
+                <div style="font-size: 1rem; margin-top: 10px; text-shadow: 0 0 5px black;">掐合选牌</div>
+            </div>
+        </div>
+
+        <div id="controls">
+            <button id="start-btn" class="btn" style="display:none">开始体验</button>
+            <button id="interpret-btn" class="btn" style="display:none; background: linear-gradient(45deg, #d4af37, #f0e68c); color: #000; font-weight: bold; box-shadow: 0 0 20px rgba(212,175,55,0.6);">🔮 解读命运</button>
+            <div class="spinner" id="loading-spinner"></div>
+        </div>
+    </div>
+
+    <video id="webcam-preview" playsinline></video>
+
+    <div id="mystic-reveal">
+        <div class="sigil-burst"></div>
+    </div>
+
+    <!-- 3D Scene -->
+    <div id="game-container">
+        <div id="scene">
+            <!-- Cards will be injected here -->
+        </div>
+    </div>
+
+    <!-- Interpretation Modal -->
+    <div id="interpretation-modal">
+        <h2 style="color: var(--accent-gold); text-align: center; margin-top: 0;">命运启示</h2>
+        <div id="interpretation-content"></div>
+        <div style="text-align: center; margin-top: 30px;">
+            <button class="btn" onclick="document.getElementById('interpretation-modal').style.display='none'">关闭</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Card Data & Configuration ---
+        const ASSETS_PATH = 'assets/tarot/pkt/';
+        const CARD_BACK_IMAGE = encodeURI('塔罗牌照片.jpg');
+        
+        // Helper to generate full card list
+        const generateCards = () => {
+            const cards = [];
+            
+            // Major Arcana
+            const majorNames = [
+                "The Fool", "The Magician", "The High Priestess", "The Empress", "The Emperor", 
+                "The Hierophant", "The Lovers", "The Chariot", "Strength", "The Hermit", 
+                "Wheel of Fortune", "Justice", "The Hanged Man", "Death", "Temperance", 
+                "The Devil", "The Tower", "The Star", "The Moon", "The Sun", 
+                "Judgement", "The World"
+            ];
+            
+            majorNames.forEach((name, i) => {
+                const id = `ar${String(i).padStart(2, '0')}`;
+                cards.push({ id, name, type: 'major', img: `${ASSETS_PATH}${id}.jpg` });
+            });
+
+            // Minor Arcana
+            const suits = [
+                { code: 'wa', name: 'Wands' },
+                { code: 'cu', name: 'Cups' },
+                { code: 'sw', name: 'Swords' },
+                { code: 'pe', name: 'Pentacles' }
+            ];
+            
+            const ranks = [
+                { code: 'ac', name: 'Ace' },
+                { code: '02', name: 'Two' }, { code: '03', name: 'Three' }, { code: '04', name: 'Four' },
+                { code: '05', name: 'Five' }, { code: '06', name: 'Six' }, { code: '07', name: 'Seven' },
+                { code: '08', name: 'Eight' }, { code: '09', name: 'Nine' }, { code: '10', name: 'Ten' },
+                { code: 'pa', name: 'Page' }, { code: 'kn', name: 'Knight' }, { code: 'qu', name: 'Queen' }, { code: 'ki', name: 'King' }
+            ];
+
+            suits.forEach(suit => {
+                ranks.forEach(rank => {
+                    const id = `${suit.code}${rank.code}`;
+                    cards.push({
+                        id,
+                        name: `${rank.name} of ${suit.name}`,
+                        type: 'minor',
+                        img: `${ASSETS_PATH}${id}.jpg`
+                    });
+                });
+            });
+
+            return cards;
+        };
+
+        const FULL_DECK = generateCards();
+        const MAJOR_LOCAL_MEANINGS = {
+            "The Fool": ["新的旅程正在召唤你，未知并非空白，而是一块尚未落笔的画布。", "逆位时，它提醒你先看清脚下，不要让冲动替代勇气。"],
+            "The Magician": ["意志、资源与行动正在汇合，你已经拥有开启局面的工具。", "逆位时，它提示能量分散，真正的问题也许不是缺少能力，而是缺少专注。"],
+            "The High Priestess": ["直觉正在水面之下发光，答案不急于显形，却已经在你心里回响。", "逆位时，它提醒你别忽略内在声音，也别被表面的沉默困住。"],
+            "The Empress": ["丰盛、滋养与创造力正在生长，温柔的照料会带来真实的结果。", "逆位时，它提示过度消耗或依赖，需要把照顾也还给自己。"],
+            "The Emperor": ["秩序、边界与掌控感成为主题，你需要用清晰结构承载愿望。", "逆位时，它提醒僵硬的控制会让关系和机会失去呼吸。"],
+            "The Hierophant": ["传统、信念与学习正在影响你，向经验请教会带来稳定。", "逆位时，它提示你分辨规则与束缚，找到真正属于自己的信念。"],
+            "The Lovers": ["选择、联结与价值观来到面前，真正的答案来自心与行动的一致。", "逆位时，它提醒关系或决定中存在摇摆，需要诚实面对内心。"],
+            "The Chariot": ["方向感与意志力正在推动你前进，只要握紧缰绳，局面会被带向目标。", "逆位时，它提示力量若彼此拉扯，速度越快越容易偏离。"],
+            "Strength": ["温柔的勇气比强硬更持久，你正学习与本能和平相处。", "逆位时，它提醒你不要把疲惫误认为软弱，真正的力量也需要休息。"],
+            "The Hermit": ["独处、反思与内在灯火正在指引你，暂时后退是为了看得更清。", "逆位时，它提示封闭过久会让智慧变成孤立。"],
+            "Wheel of Fortune": ["命运之轮正在转动，变化不是惩罚，而是把你带到新的位置。", "逆位时，它提醒你别执着于旧节奏，阻力常来自拒绝改变。"],
+            "Justice": ["因果、判断与公平成为焦点，清醒的选择会带来清楚的结果。", "逆位时，它提示你检查偏见、逃避或未完成的责任。"],
+            "The Hanged Man": ["暂停并不是失败，而是换一个角度理解眼前局面。", "逆位时，它提醒你别把无谓等待包装成牺牲。"],
+            "Death": ["旧阶段正在结束，清理之后，新的生命力才有空间进入。", "逆位时，它提示你可能仍在抓住早该放下的部分。"],
+            "Temperance": ["调和、节制与修复正在发生，耐心会让冲突慢慢沉淀。", "逆位时，它提醒你回到平衡，不要在极端之间来回消耗。"],
+            "The Devil": ["欲望、依附与阴影浮出水面，看见束缚就是松动束缚的第一步。", "逆位时，它提示你已经有机会从旧模式中挣脱。"],
+            "The Tower": ["突变会拆掉不稳固的结构，但也让真实重新显露。", "逆位时，它提醒你别拖延必要的改变，小裂缝终会要求修复。"],
+            "The Star": ["希望、疗愈与远方的光正在回到你身边，信任会慢慢恢复。", "逆位时，它提示失望遮住了星光，但星光并没有消失。"],
+            "The Moon": ["迷雾、梦境与潜意识正在扩张，别急着下结论，先辨认恐惧的形状。", "逆位时，它提示真相开始浮现，混乱正在退潮。"],
+            "The Sun": ["清晰、喜悦与生命力照亮局面，你可以更坦然地站到光里。", "逆位时，它提醒快乐并未远离，只是需要穿过短暂的阴影。"],
+            "Judgement": ["觉醒、召唤与重新评价正在到来，你被邀请回应更真实的自己。", "逆位时，它提示自我怀疑或旧评判正在压低你的声音。"],
+            "The World": ["完成、整合与抵达构成主题，一个阶段正在圆满收束。", "逆位时，它提醒你还有最后一块拼图需要安放。"]
+        };
+
+        const SUIT_LOCAL_THEMES = {
+            Wands: "行动、热情、创造力与生命冲劲",
+            Cups: "情感、关系、直觉与内心流动",
+            Swords: "思考、沟通、判断与真相切割",
+            Pentacles: "现实、金钱、身体、工作与长期积累"
+        };
+
+        const RANK_LOCAL_THEMES = {
+            Ace: "一颗种子刚刚出现，潜能清澈而新鲜",
+            Two: "选择与平衡成为关键，你正在两个方向之间校准",
+            Three: "合作、表达与初步成果开始显形",
+            Four: "稳定与边界需要被建立，也可能带来停滞",
+            Five: "摩擦、缺口或不安显现，迫使你重新调整",
+            Six: "修复、交换与阶段性和解正在发生",
+            Seven: "考验、等待或防守让你看清真正的优先级",
+            Eight: "速度、练习与持续推进带来转折",
+            Nine: "积累接近成熟，但也伴随孤独、疲惫或守护",
+            Ten: "一个循环达到顶点，收获与压力同时出现",
+            Page: "新的消息、学习心态与试探性的开始正在靠近",
+            Knight: "强烈的推进力出现，但方向感需要被稳住",
+            Queen: "成熟的感受力与滋养能力正在发挥影响",
+            King: "掌控、责任与外在成果成为这张牌的核心"
+        };
+
+        const POSITION_LOCAL_THEMES = {
+            "过去": "它像一条从身后延伸而来的线索，说明你为何走到此刻。",
+            "现在": "它照亮当下的核心处境，提醒你此刻最需要看见什么。",
+            "未来": "它不是绝对预言，而是一种趋势：若能觉察并行动，命运会向这里展开。"
+        };
+
+        const LOCAL_READING_NOTE = "本解读基于 Rider-Waite-Smith 牌组与 A. E. Waite《The Pictorial Key to the Tarot》的经典牌义体系，改写为现代中文的自我反思文本。它适合帮助梳理情绪、选择与叙事，不作为医学、法律、财务或事实预测依据。";
+
+        const CARD_LOCAL_DETAILS = {
+            ar00: { cn: "愚者", k: "开始、自由、信任、冒险", u: "新的旅程打开了门。你可以带着好奇迈步，但也要保留最基本的觉察。", r: "冲动或逃避现实正在放大风险。先确认方向，再把勇气交给行动。" },
+            ar01: { cn: "魔术师", k: "意志、资源、显化、行动", u: "你拥有让想法落地的工具。关键不是等待许可，而是把注意力集中到一件真正重要的事上。", r: "能量被分散，或有人用技巧掩盖真实。请回到诚实、专注与可验证的行动。" },
+            ar02: { cn: "女祭司", k: "直觉、秘密、内在知识、静观", u: "答案暂时藏在安静处。与其急着追问结果，不如先听见身体和直觉给出的细微信号。", r: "直觉被噪音盖住，秘密也可能造成误判。把不明之处说清，别用沉默替代判断。" },
+            ar03: { cn: "皇后", k: "滋养、创造、丰盛、关系", u: "生命力正在生长。照顾、审美、身体感受与创造力，会成为事情向好发展的土壤。", r: "过度付出或情感依赖正在消耗你。先把滋养还给自己，边界会让关系更健康。" },
+            ar04: { cn: "皇帝", k: "秩序、责任、边界、结构", u: "需要建立规则与框架。清晰的边界不是冷漠，而是让愿望能被稳定承载。", r: "控制欲、僵硬或失序正在影响局面。试着区分真正的责任和恐惧驱动的掌控。" },
+            ar05: { cn: "教皇", k: "传统、学习、信念、传承", u: "经验体系能提供支撑。向可靠的人、规则或知识请教，会帮助你少走弯路。", r: "旧规则可能不再适合你。请尊重传统，但也要辨认哪些信念只是习惯性的服从。" },
+            ar06: { cn: "恋人", k: "选择、联结、价值观、一致", u: "关系或选择的核心，是价值观是否一致。真正的靠近，需要诚实地承认自己想要什么。", r: "摇摆、误解或欲望分裂让你难以决定。先对自己诚实，再谈承诺。" },
+            ar07: { cn: "战车", k: "方向、意志、胜利、自控", u: "只要目标清楚，分裂的力量也能被你驾驭。推进吧，但别让速度取代方向。", r: "冲劲失控或方向相互拉扯。你需要重新握住缰绳，而不是被局势拖着走。" },
+            ar08: { cn: "力量", k: "温柔、勇气、自制、耐心", u: "真正的力量不是压制，而是温柔地驯服本能。耐心会比硬碰硬更有效。", r: "疲惫、自我怀疑或情绪反扑正在削弱你。请先恢复，再处理外部挑战。" },
+            ar09: { cn: "隐士", k: "独处、寻找、智慧、内省", u: "你需要一盏向内照的灯。短暂后退不是退缩，而是为了看清自己真正的位置。", r: "孤立太久会让智慧变成防御。适度打开门，让可信的人靠近。" },
+            ar10: { cn: "命运之轮", k: "变化、周期、机会、转折", u: "周期正在转动。与其抓住旧秩序，不如看见变化带来的新位置。", r: "抗拒变化会让阻力变大。请寻找你仍能选择的部分，从那里重新开始。" },
+            ar11: { cn: "正义", k: "公平、真相、责任、因果", u: "事实、责任与选择需要被清楚摆上桌面。越诚实，结果越有力量。", r: "偏见、逃避或不公平正在干扰判断。先校准事实，再做决定。" },
+            ar12: { cn: "倒吊人", k: "暂停、换位、牺牲、觉察", u: "暂停会带来新视角。你不必急着挣脱，有些答案要在慢下来之后出现。", r: "无意义的等待正在伪装成牺牲。若没有新的理解，就需要改变姿势。" },
+            ar13: { cn: "死神", k: "结束、转化、清理、重生", u: "一个阶段正在结束。放下不是失败，而是给新生命腾出空间。", r: "你可能仍抓着旧壳不放。真正的安全感来自更新，而不是停在原地。" },
+            ar14: { cn: "节制", k: "调和、修复、平衡、耐心", u: "极端之间存在第三条路。慢慢调和，局面会从紧绷走向可持续。", r: "失衡、急躁或过量正在伤害节奏。请把注意力带回身体和日常秩序。" },
+            ar15: { cn: "恶魔", k: "欲望、束缚、阴影、依附", u: "某种依附或欲望正在显形。看见它不是羞耻，而是重新获得自由的开始。", r: "旧模式正在松动。你已经有机会从依赖、恐惧或诱惑中退出来。" },
+            ar16: { cn: "高塔", k: "突变、崩塌、真相、释放", u: "不稳固的结构会被震开。虽然震动强烈，但它让真实重新暴露出来。", r: "你可能在延迟必要的改变。小裂缝已经出现，请主动修复。" },
+            ar17: { cn: "星星", k: "希望、疗愈、灵感、信任", u: "希望正在恢复。你不需要立刻抵达，只要继续朝那一点光前进。", r: "失望遮住了星光。请给自己一点恢复的时间，信任会慢慢回来。" },
+            ar18: { cn: "月亮", k: "迷雾、潜意识、恐惧、梦", u: "局面仍有雾。不要急着下结论，先辨认哪些是事实，哪些是恐惧投影。", r: "混乱开始退潮。隐藏的信息会慢慢浮现，但仍要谨慎验证。" },
+            ar19: { cn: "太阳", k: "清晰、喜悦、生命力、成功", u: "光照进来了。坦诚、活力和清楚表达，会让事情变得简单而明亮。", r: "快乐没有消失，只是被压力遮住。试着从一个小的确定感重新点亮自己。" },
+            ar20: { cn: "审判", k: "觉醒、召唤、复盘、更新", u: "你正在被召唤去回应更真实的自己。回顾过去，是为了做出新的选择。", r: "自我批判或逃避复盘让你停滞。请听见内在的召唤，而不是旧评判。" },
+            ar21: { cn: "世界", k: "完成、整合、圆满、抵达", u: "一个阶段正在整合完成。你可以承认自己的成长，并准备进入新的循环。", r: "离完成只差最后一步。请检查遗漏，把未收束的部分安放好。" },
+            waac: { cn: "权杖首牌", k: "灵感、启动、生命火花", u: "新的行动火种出现了。趁热开始，但要给热情一个具体出口。", r: "灵感被拖延或消耗。先做一个小动作，让能量重新流动。" },
+            wa02: { cn: "权杖二", k: "计划、远景、选择", u: "你站在更大的视野前。现在适合规划下一步，而不是只守着熟悉地带。", r: "犹豫或视野受限让计划停住。请把愿望拆成可执行的路线。" },
+            wa03: { cn: "权杖三", k: "扩展、等待、远方", u: "之前的行动开始带来回声。继续拓展，你会看见更大的可能。", r: "进展延迟或合作不顺。重新确认承诺与时间表。" },
+            wa04: { cn: "权杖四", k: "庆祝、稳定、归属", u: "阶段性成果值得被庆祝。关系、家或团队中有稳定下来的机会。", r: "表面的热闹下仍有不安。先处理根基，再谈庆祝。" },
+            wa05: { cn: "权杖五", k: "竞争、摩擦、训练", u: "冲突未必是坏事，它正在暴露不同立场。把争执变成训练，而不是内耗。", r: "无意义的争斗正在消耗你。退出低效冲突，寻找共同规则。" },
+            wa06: { cn: "权杖六", k: "胜利、认可、公开成果", u: "努力被看见，信心正在回升。接受认可，也要记得胜利之后仍需稳住。", r: "害怕被看见或过度依赖掌声。请把价值感放回自己手里。" },
+            wa07: { cn: "权杖七", k: "防守、立场、挑战", u: "你需要守住位置。外部挑战存在，但你的立场比你想的更有力量。", r: "防守过度或信心动摇。分辨哪些战斗值得投入。" },
+            wa08: { cn: "权杖八", k: "速度、消息、推进", u: "事情会加速，消息或机会快速靠近。保持清醒，及时回应。", r: "节奏混乱或消息延误。先减少干扰，再恢复推进。" },
+            wa09: { cn: "权杖九", k: "坚持、警觉、韧性", u: "你已经走过不少挑战。保持警觉，但别忘了自己仍有余力。", r: "长期防备让你疲惫。不是所有人和事都需要被当作威胁。" },
+            wa10: { cn: "权杖十", k: "负担、责任、过载", u: "责任已经很重。你能完成，但需要分担、排序或放下一部分。", r: "过载到了必须调整的时候。别把所有重量都证明成自己的价值。" },
+            wapa: { cn: "权杖侍从", k: "探索、热情、消息", u: "新鲜热情正在冒头。适合尝试、学习、表达一个尚未成熟的想法。", r: "三分钟热度或迟疑让机会散掉。把兴趣落到一个小实验里。" },
+            wakn: { cn: "权杖骑士", k: "冒险、冲动、行动", u: "行动力很强，适合突破停滞。记得让勇气带着方向，而不是只追求刺激。", r: "急躁、反复或鲁莽会制造麻烦。先稳住节奏，再推进。" },
+            waqu: { cn: "权杖王后", k: "自信、魅力、创造", u: "你可以更大胆地展现自己。热情与感染力会吸引资源靠近。", r: "自信受挫或情绪化掌控欲浮现。回到真实的自我价值。" },
+            waki: { cn: "权杖国王", k: "领导、远见、开创", u: "领导力和远见正在被要求。用清楚方向带动别人，而不是只靠热情燃烧。", r: "专断或失去耐心会削弱影响力。真正的领导需要容纳不同节奏。" },
+            cuac: { cn: "圣杯首牌", k: "情感、爱、疗愈", u: "新的情感流动正在打开。允许自己感受，也允许关系更柔软。", r: "情感被压抑或溢出。先照顾内在需求，再期待外界回应。" },
+            cu02: { cn: "圣杯二", k: "互相吸引、和解、合作", u: "真诚的连接正在形成。平等、倾听与互相看见，是这段关系的钥匙。", r: "关系失衡或沟通错位。先修复对等，再谈亲密或合作。" },
+            cu03: { cn: "圣杯三", k: "庆祝、友谊、支持", u: "支持系统正在发挥作用。朋友、团队或社群会带来情绪上的恢复。", r: "过度社交或小圈子问题让情绪分散。回到真诚的连接。" },
+            cu04: { cn: "圣杯四", k: "冷淡、沉思、错过", u: "你可能对眼前机会无感。先理解自己的空虚，再决定是否接受新的邀请。", r: "迟钝开始松动。你愿意重新看见被忽略的可能。" },
+            cu05: { cn: "圣杯五", k: "失落、遗憾、转身", u: "失去很真实，但并非全部。允许悲伤，同时看见仍然保留的资源。", r: "你正在从遗憾中恢复。转身不是背叛过去，而是继续生活。" },
+            cu06: { cn: "圣杯六", k: "回忆、善意、童年", u: "过去的温柔记忆浮现。它可以疗愈你，但不必把你留在旧时光里。", r: "怀旧可能变成逃避。请把过去的礼物带回现在，而不是住进去。" },
+            cu07: { cn: "圣杯七", k: "幻想、选择、诱惑", u: "选择很多，但不都真实。请分辨愿望、幻想和可执行的机会。", r: "迷雾开始散开。你正在从幻想中挑出真正值得投入的方向。" },
+            cu08: { cn: "圣杯八", k: "离开、寻找、更深意义", u: "你准备离开不再滋养自己的东西。前方未知，但内心知道必须继续寻找。", r: "想离开却又回头。先弄清你害怕失去什么。" },
+            cu09: { cn: "圣杯九", k: "满足、愿望、享受", u: "愿望有实现的迹象。请享受成果，也记得满足感需要内在参与。", r: "外在满足无法填补内在空洞。问问自己真正渴望的是什么。" },
+            cu10: { cn: "圣杯十", k: "圆满、家庭、情感和谐", u: "情感层面的圆满与归属感增强。共同愿景会让关系更稳。", r: "理想化的幸福与现实有落差。真诚沟通比维持完美形象更重要。" },
+            cupa: { cn: "圣杯侍从", k: "敏感、消息、灵感", u: "柔软的情感消息或创意靠近。保持开放，别嘲笑自己的天真。", r: "情绪幼稚或逃避表达。请用更成熟的方式说出感受。" },
+            cukn: { cn: "圣杯骑士", k: "浪漫、邀请、理想", u: "一份邀请、情感表达或审美追求正在靠近。让心打开，也让眼睛清醒。", r: "过度理想化会带来失望。请确认承诺是否真的落地。" },
+            cuqu: { cn: "圣杯王后", k: "共情、直觉、照顾", u: "你的感受力很强，适合倾听、疗愈与温柔回应。", r: "情绪边界变薄，容易过度吸收他人感受。请先保护自己。" },
+            cuki: { cn: "圣杯国王", k: "情绪成熟、包容、稳定", u: "情绪成熟是此刻的力量。你可以温和而坚定地承接复杂感受。", r: "压抑、操控或情绪回避正在影响关系。成熟不是不感受，而是不被感受淹没。" },
+            swac: { cn: "宝剑首牌", k: "真相、清晰、决断", u: "清晰的念头像剑一样切开迷雾。现在适合说真话、做判断。", r: "想法混乱或表达锋利。先澄清事实，再使用语言的力量。" },
+            sw02: { cn: "宝剑二", k: "僵持、回避、选择", u: "你正在两难中保持平衡。沉默能暂时保护你，但不能永远替你选择。", r: "被压住的决定开始浮现。面对信息，比继续回避更轻松。" },
+            sw03: { cn: "宝剑三", k: "心痛、真相、分离", u: "痛苦来自真相刺破幻想。允许伤心，因为清醒本身就是疗愈的开始。", r: "伤口正在恢复，但仍需说出或承认那份痛。" },
+            sw04: { cn: "宝剑四", k: "休息、恢复、暂停", u: "停止消耗是必要的。休息不是懒惰，而是让判断力重新回来。", r: "休息不足或停滞过久。请恢复节奏，但不要强迫自己立刻全速。" },
+            sw05: { cn: "宝剑五", k: "冲突、胜负、代价", u: "即使赢了，也要看见代价。不是每场争论都值得用关系交换。", r: "你有机会结束消耗性的对抗。放下输赢，寻找修复。" },
+            sw06: { cn: "宝剑六", k: "过渡、离岸、疗愈旅程", u: "你正在离开混乱，去往更平静的地方。过程未必轻松，但方向是恢复。", r: "过渡受阻，旧问题仍在船上。请处理未说完的话。" },
+            sw07: { cn: "宝剑七", k: "策略、隐藏、试探", u: "你需要策略，而不是蛮力。但请确认保留信息不是在制造新的问题。", r: "隐瞒难以继续。坦白、修正或重新制定计划会更安全。" },
+            sw08: { cn: "宝剑八", k: "受困、限制、心智牢笼", u: "你感觉受困，但限制中有一部分来自想法本身。先找出一个可以动的地方。", r: "束缚正在松开。你开始意识到自己仍有选择。" },
+            sw09: { cn: "宝剑九", k: "焦虑、失眠、自责", u: "焦虑把问题放大到夜里。请把担忧写下来，区分事实和恐惧。", r: "焦虑有机会缓解。寻求支持，不必独自承担脑内风暴。" },
+            sw10: { cn: "宝剑十", k: "终结、崩溃、最低点", u: "一个痛苦循环到达尽头。它很重，但也意味着不会再以同样方式继续。", r: "你正在从低谷恢复。别急着证明没事，先让自己站起来。" },
+            swpa: { cn: "宝剑侍从", k: "观察、学习、消息", u: "好奇心和警觉性增强。适合学习、调查、提出关键问题。", r: "信息焦虑、流言或防备过度。请核实来源，不要被想象牵着走。" },
+            swkn: { cn: "宝剑骑士", k: "快速、辩论、冲锋", u: "思路和行动都很快。适合突破障碍，但要避免用速度压过他人。", r: "鲁莽发言或判断过快会伤人。暂停一下，让事实追上结论。" },
+            swqu: { cn: "宝剑王后", k: "清醒、边界、洞察", u: "你需要清楚表达边界。理性不是冷酷，而是保护真实。", r: "锋利可能变成刻薄，或孤独变成防御。让真相保留温度。" },
+            swki: { cn: "宝剑国王", k: "理性、规则、权威", u: "逻辑、制度和清晰判断会成为关键。请用原则做决定。", r: "权威被滥用或理性变成压迫。请检查判断是否仍服务于真实与公平。" },
+            peac: { cn: "星币首牌", k: "机会、资源、现实种子", u: "一个现实机会出现了。它可能不夸张，但值得被认真种下。", r: "机会被忽略或资源使用不当。先确认基础，再谈增长。" },
+            pe02: { cn: "星币二", k: "平衡、调度、弹性", u: "你正在同时处理多件事。保持弹性，节奏比完美更重要。", r: "事务失衡或精力分散。减少负担，重新安排优先级。" },
+            pe03: { cn: "星币三", k: "合作、技艺、建设", u: "专业能力需要通过合作被看见。向他人学习，也贡献你的技术。", r: "合作不顺或标准不清。先对齐目标和分工。" },
+            pe04: { cn: "星币四", k: "保守、掌控、安全感", u: "守住资源有必要，但别让安全感变成封闭。", r: "过度抓紧或失控消费都在提醒你：重新定义真正的稳定。" },
+            pe05: { cn: "星币五", k: "匮乏、困境、求助", u: "现实压力让人感到寒冷。请记得资源可能就在附近，求助不是失败。", r: "困境开始松动。你愿意接受帮助，也更能看见可用资源。" },
+            pe06: { cn: "星币六", k: "给予、接受、公平交换", u: "资源正在流动。健康的给予与接受，都需要尊重和边界。", r: "交换不平衡，可能有依赖或控制。请让帮助回到平等。" },
+            pe07: { cn: "星币七", k: "等待、评估、长期投入", u: "你已经投入很多，现在适合评估，而不是急着拔苗助长。", r: "等待变成焦虑，或投入方向需要修正。检查回报与耐心是否匹配。" },
+            pe08: { cn: "星币八", k: "练习、工艺、专注", u: "稳定练习会带来真实成长。把注意力放回手上的作品。", r: "重复劳动失去意义，或细节拖住进度。请调整方法，而不是只硬撑。" },
+            pe09: { cn: "星币九", k: "独立、丰盛、自律", u: "你的积累正在形成独立感。享受成果，也承认自律带来的自由。", r: "外在体面可能掩盖不安。请检查依赖、消费或自我价值感。" },
+            pe10: { cn: "星币十", k: "传承、家庭、长期稳定", u: "长期积累、家庭或组织资源成为焦点。现在适合考虑可持续的未来。", r: "传统压力或资源分配问题浮现。稳定不能只靠表面秩序。" },
+            pepa: { cn: "星币侍从", k: "学习、实践、新机会", u: "一个可学习、可落地的机会出现。适合从基础开始，慢慢打磨。", r: "拖延、分心或只想不做。把目标变成今天能完成的小步骤。" },
+            pekn: { cn: "星币骑士", k: "可靠、耐心、执行", u: "稳定推进比突然爆发更有价值。请相信持续执行的力量。", r: "固执、迟缓或过度谨慎。若计划已经清楚，就别再无限等待。" },
+            pequ: { cn: "星币王后", k: "照料、丰盛、现实智慧", u: "你有能力把生活照顾得更稳。身体、金钱和关系都需要温柔的管理。", r: "照顾他人过多或现实压力过重。请把资源也留给自己。" },
+            peki: { cn: "星币国王", k: "成就、稳定、经营", u: "成熟的经营能力正在发挥作用。长期主义、信用和责任会带来成果。", r: "物质掌控欲或保守僵化会限制成长。稳定也需要更新。" }
+        };
+
+        function getLocalCardMeaning(card, reversed) {
+            const detail = CARD_LOCAL_DETAILS[card.id];
+            if (detail) return reversed ? detail.r : detail.u;
+
+            if (card.type === 'major') {
+                const major = MAJOR_LOCAL_MEANINGS[card.name] || ["这张大阿卡那象征灵魂道路上的重要课题。", "逆位时，它提醒你重新理解这份课题。"];
+                return reversed ? major[1] : major[0];
+            }
+
+            const parts = card.name.split(' of ');
+            const rank = parts[0];
+            const suit = parts[1];
+            const base = `${RANK_LOCAL_THEMES[rank] || "这张牌指出一个具体而现实的阶段"}；它所属的 ${suit} 牌组关联${SUIT_LOCAL_THEMES[suit] || "生活中的具体能量"}。`;
+            return reversed
+                ? `${base} 逆位时，这股能量可能被压抑、延迟或用错方向，需要先回到内在秩序。`
+                : `${base} 正位时，它鼓励你顺着这股能量清醒地行动。`;
+        }
+
+        function buildLocalInterpretationMarkdown() {
+            const lines = [];
+            const cardLine = pickedCards.map(p => {
+                const detail = CARD_LOCAL_DETAILS[p.card.id];
+                const name = detail ? detail.cn : p.card.name;
+                return `${p.position}：${name}${p.reversed ? "（逆位）" : "（正位）"}`;
+            }).join("；");
+
+            lines.push(`<p class="reading-note">${LOCAL_READING_NOTE}</p>`);
+            lines.push("");
+            lines.push("### 灵视摘要");
+            lines.push(`本次牌阵为「时间之流」三牌阵：${cardLine}。它不是替你决定未来，而是把过往惯性、当下课题与下一步趋势并排呈现，帮助你更清楚地看见自己正在怎样选择。`);
+            lines.push("");
+            lines.push("### 三张牌路径");
+            lines.push("过去之牌解释你带着什么进入此刻；现在之牌指出眼前最需要处理的核心；未来之牌提示若保持当前倾向，事情可能朝哪里展开。");
+            lines.push("");
+            lines.push("---");
+            lines.push("");
+            lines.push("### 牌面解析");
+            lines.push("");
+
+            pickedCards.forEach((p, index) => {
+                const detail = CARD_LOCAL_DETAILS[p.card.id];
+                const displayName = detail ? `${detail.cn} / ${p.card.name}` : p.card.name;
+                if (detail) lines.push(`#### ${index + 1}. ${p.position}：${displayName} ${p.reversed ? "（逆位）" : "（正位）"}`);
+                else lines.push(`#### ${index + 1}. ${p.position}：${displayName} ${p.reversed ? "（逆位）" : "（正位）"}`);
+                if (detail) lines.push(`**关键词**：${detail.k}`);
+                lines.push(`**位置含义**：${POSITION_LOCAL_THEMES[p.position] || "它指出这一位置上的关键影响。"}`);
+                lines.push(`**核心解读**：${getLocalCardMeaning(p.card, p.reversed)}`);
+                lines.push("");
+            });
+
+            lines.push("---");
+            lines.push("");
+            lines.push("### 行动指引");
+            lines.push("请把这次牌阵当作一面镜子，而不是一道命令。若过去之牌显示旧模式，请先承认它；若现在之牌指出压力，请把问题拆小；若未来之牌带来提醒，请把它转化为一个今天就能采取的动作。真正改变命运的，不是牌面本身，而是你看见之后如何回应。");
+            lines.push("");
+            lines.push("> 愿你看见自己的光，也看见光背后需要被安放的影子。");
+
+            return lines.join("\n");
+        }
+        let currentDeck = [];
+        let pickedCards = []; // { card, reversed, position }
+        let assetsReady = false;
+        let assetsFailed = false;
+        let cameraReady = false;
+        let cameraError = false;
+        let openingCinematicActive = false;
+        let openingCinematicPlayed = false;
+
+        function setAssetProgress(progress, label) {
+            const pct = Math.max(0, Math.min(100, Math.round(progress)));
+            const text = document.getElementById('asset-progress-text');
+            const bar = document.getElementById('asset-progress-bar');
+            if (text) text.innerText = label ? `${label} ${pct}%` : `${pct}%`;
+            if (bar) bar.style.width = `${pct}%`;
+        }
+
+        function updateIdleStatus() {
+            if (currentState !== STATE.IDLE) return;
+            if (openingCinematicActive) return;
+            if (cameraError) return;
+            const status = document.getElementById('status-text');
+            if (!status) return;
+            if (assetsFailed) {
+                status.innerText = "灵视之门正在准备...";
+                return;
+            }
+            if (!assetsReady) {
+                status.innerText = "灵视之门正在开启...";
+                return;
+            }
+            if (cameraReady) {
+                status.innerText = "单手张开，唤醒牌阵";
+            }
+        }
+
+        function playOpeningCinematic() {
+            if (openingCinematicPlayed) return;
+            const cinematic = document.getElementById('opening-cinematic');
+            const status = document.getElementById('status-text');
+            if (!cinematic) return;
+
+            openingCinematicPlayed = true;
+            openingCinematicActive = true;
+            if (status) status.innerText = "灵视之门正在开启...";
+            cinematic.classList.remove('play');
+            void cinematic.offsetWidth;
+            cinematic.classList.add('play');
+
+            setTimeout(() => {
+                cinematic.classList.remove('play');
+                openingCinematicActive = false;
+                updateIdleStatus();
+            }, 10200);
+        }
+
+        function preloadDeckAssets() {
+            const loader = document.getElementById('asset-loader');
+            const retryBtn = document.getElementById('asset-retry-btn');
+            if (retryBtn) retryBtn.style.display = 'none';
+            if (loader) loader.style.display = 'none';
+
+            assetsReady = false;
+            assetsFailed = false;
+            setAssetProgress(0);
+            updateIdleStatus();
+
+            const images = [CARD_BACK_IMAGE, ...FULL_DECK.map(c => c.img).filter(Boolean)];
+            const uniqueImages = Array.from(new Set(images));
+            const total = uniqueImages.length;
+            let doneCount = 0;
+            let failCount = 0;
+            const failedImages = [];
+
+            if (total === 0) {
+                assetsReady = true;
+                if (loader) loader.style.display = 'none';
+                updateIdleStatus();
+                return;
+            }
+
+            uniqueImages.forEach((src) => {
+                const img = new Image();
+                img.decoding = 'async';
+                img.onload = () => {
+                    doneCount += 1;
+                    const progress = ((doneCount + failCount) / total) * 100;
+                    setAssetProgress(progress);
+                    if (doneCount + failCount === total) finish();
+                };
+                img.onerror = () => {
+                    failCount += 1;
+                    failedImages.push(src);
+                    const progress = ((doneCount + failCount) / total) * 100;
+                    setAssetProgress(progress);
+                    if (doneCount + failCount === total) finish();
+                };
+                img.src = src;
+            });
+
+            function finish() {
+                if (failCount > 0) {
+                    console.warn("Some assets failed to load, continuing anyway:", failedImages);
+                }
+                assetsReady = true;
+                assetsFailed = false;
+                setAssetProgress(100, failCount > 0 ? "部分资源已跳过" : "加载完成");
+                if (loader) loader.style.display = 'none';
+                setupCeremonyDeck();
+                updateIdleStatus();
+                playOpeningCinematic();
+            }
+        }
+        
+        // --- 2. Game State & Logic ---
+        const STATE = {
+            IDLE: 'IDLE',
+            SHUFFLING: 'SHUFFLING',
+            INTRO: 'INTRO',
+            PICKING: 'PICKING',
+            REVEALING: 'REVEALING',
+            INTERPRETING: 'INTERPRETING',
+            READING_DONE: 'READING_DONE'
+        };
+
+        let currentState = STATE.IDLE;
+        let interpretationLocked = false;
+        let shuffleSeed = 0;
+        let shuffleStopStart = 0;
+        const SHUFFLE_STOP_HOLD_TIME = 1200;
+        
+        // Navigation State
+        let currentIndex = 0;   // Current float index (physics object)
+        let velocity = 0;       // Current scroll velocity
+        let isDragging = false; // Is the user actively moving?
+        
+        // --- 3. 3D Scene & Rendering ---
+        const scene = document.getElementById('scene');
+        
+        function initStars() {
+            const canvas = document.getElementById('stars-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            let width, height, stars = [];
+            
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = width;
+                canvas.height = height;
+                stars = [];
+                for(let i=0; i<200; i++) {
+                    stars.push({
+                        x: Math.random() * width,
+                        y: Math.random() * height,
+                        size: Math.random() * 2,
+                        opacity: Math.random(),
+                        speed: Math.random() * 0.5
+                    });
+                }
+            }
+            
+            function animate() {
+                ctx.clearRect(0, 0, width, height);
+                ctx.fillStyle = 'white';
+                
+                stars.forEach(star => {
+                    ctx.globalAlpha = star.opacity;
+                    ctx.beginPath();
+                    ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    star.y -= star.speed;
+                    if(star.y < 0) star.y = height;
+                    
+                    // Twinkle
+                    if(Math.random() > 0.95) star.opacity = Math.random();
+                });
+                
+                requestAnimationFrame(animate);
+            }
+            
+            window.addEventListener('resize', resize);
+            resize();
+            animate();
+        }
+
+        // Shuffle Array
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function createCardElement(card, index) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'card-wrapper';
+            wrapper.dataset.index = index;
+            
+            const inner = document.createElement('div');
+            inner.className = 'card-inner';
+            
+            const back = document.createElement('div');
+            back.className = 'card-face card-back';
+            back.style.backgroundImage = `url("${CARD_BACK_IMAGE}")`;
+            
+            const front = document.createElement('div');
+            front.className = 'card-face card-front';
+            front.style.backgroundImage = `url('${card.img}')`;
+            
+            inner.appendChild(back);
+            inner.appendChild(front);
+            wrapper.appendChild(inner);
+            
+            return wrapper;
+        }
+
+        function renderDeck() {
+            scene.innerHTML = '';
+            
+            // Render logic based on state
+            if (currentState === STATE.IDLE || currentState === STATE.SHUFFLING || currentState === STATE.PICKING || currentState === STATE.INTRO) {
+                // Render a fan or spread of cards
+                // For simplicity and "coolness", we use a horizontal carousel
+                
+                currentDeck.forEach((card, i) => {
+                    const el = createCardElement(card, i);
+                    scene.appendChild(el);
+                });
+                if (currentState === STATE.IDLE || currentState === STATE.SHUFFLING) {
+                    updateCeremonyCardPositions();
+                } else {
+                    updateCardPositions();
+                }
+            } else if (currentState === STATE.REVEALING || currentState === STATE.INTERPRETING) {
+                // Render only picked cards centered
+                pickedCards.forEach((item, i) => {
+                    const el = createCardElement(item.card, i);
+                    // Add picked specific styles if needed
+                    el.classList.add('picked-card');
+                    // Immediately flip if revealed
+                    // Logic handled in updatePickedPositions
+                    scene.appendChild(el);
+                });
+                updatePickedPositions();
+            }
+        }
+
+        function setupCeremonyDeck() {
+            currentDeck = shuffle([...FULL_DECK]);
+            shuffleSeed = Math.random() * 1000;
+            renderDeck();
+        }
+
+        function updateCeremonyCardPositions() {
+            const cards = document.querySelectorAll('.card-wrapper');
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const compactMedia = window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+            const isMobile = width <= 560 || compactMedia;
+            const time = Date.now() * 0.001;
+            const visibleIdle = isMobile ? 7 : 9;
+            const centerLift = isMobile ? -30 : -72;
+
+            cards.forEach((card, i) => {
+                card.style.display = 'block';
+                card.classList.remove('selected');
+
+                if (currentState === STATE.IDLE) {
+                    if (i >= visibleIdle) {
+                        card.style.display = 'none';
+                        return;
+                    }
+
+                    const idleSlots = [
+                        { x: 0, y: centerLift, z: 150, rz: 0, ry: 0, s: isMobile ? 0.9 : 1.08, o: 1 },
+                        { x: -width * 0.26, y: height * 0.18, z: -90, rz: -17, ry: 16, s: 0.72, o: 0.82 },
+                        { x: width * 0.26, y: height * 0.18, z: -90, rz: 17, ry: -16, s: 0.72, o: 0.82 },
+                        { x: -width * 0.14, y: height * 0.29, z: -40, rz: -7, ry: 7, s: 0.78, o: 0.78 },
+                        { x: width * 0.14, y: height * 0.29, z: -40, rz: 7, ry: -7, s: 0.78, o: 0.78 },
+                        { x: -width * 0.39, y: height * 0.08, z: -180, rz: -24, ry: 24, s: 0.56, o: 0.48 },
+                        { x: width * 0.39, y: height * 0.08, z: -180, rz: 24, ry: -24, s: 0.56, o: 0.48 },
+                        { x: -width * 0.05, y: height * 0.39, z: -120, rz: -2, ry: 0, s: 0.62, o: 0.46 },
+                        { x: width * 0.05, y: height * 0.39, z: -120, rz: 2, ry: 0, s: 0.62, o: 0.46 }
+                    ];
+                    const slot = idleSlots[i];
+                    const pulse = i === 0 ? 1 + Math.sin(time * 2.2) * 0.025 : 1;
+                    card.style.opacity = slot.o;
+                    card.style.zIndex = 500 - i;
+                    card.style.filter = i === 0 ? 'drop-shadow(0 0 22px rgba(212,175,55,0.72))' : '';
+                    card.style.transform = `translateX(${slot.x}px) translateY(${slot.y}px) translateZ(${slot.z}px) rotateZ(${slot.rz}deg) rotateY(${slot.ry}deg) scale(${slot.s * pulse})`;
+                    return;
+                }
+
+                const deckIndex = i / Math.max(cards.length - 1, 1);
+                const half = i < cards.length / 2 ? -1 : 1;
+                const local = (i % (cards.length / 2)) / Math.max(cards.length / 2 - 1, 1);
+                const cycle = ((time * 0.42 + shuffleSeed * 0.01) % 1 + 1) % 1;
+                const split = Math.sin(Math.min(cycle / 0.34, 1) * Math.PI / 2);
+                const bridge = cycle > 0.28 && cycle < 0.72 ? Math.sin(((cycle - 0.28) / 0.44) * Math.PI) : 0;
+                const fan = cycle > 0.68 ? Math.sin(((cycle - 0.68) / 0.32) * Math.PI) : 0;
+                const spread = isMobile ? 112 : 230;
+                const stackSkew = (local - 0.5) * (isMobile ? 46 : 86);
+                const tableY = height * (isMobile ? 0.12 : 0.16);
+                const shuffleWave = Math.sin(time * 6 + i * 0.52);
+
+                let x = half * spread * split + stackSkew * (1 - bridge) + half * shuffleWave * 9;
+                let y = tableY + (local - 0.5) * 28 - bridge * Math.sin(local * Math.PI) * (isMobile ? 76 : 118);
+                let z = 180 - i * 1.6 + bridge * 120;
+                let rotateZ = half * (10 + local * 10) * split + (local - 0.5) * 8;
+                let rotateY = -half * 24 * bridge;
+                let scale = isMobile ? 0.54 : 0.64;
+                let opacity = 0.9;
+
+                if (bridge > 0.08) {
+                    const interleave = (i % 2 === 0 ? -1 : 1) * bridge;
+                    x += interleave * (isMobile ? 28 : 56) * (1 - Math.abs(local - 0.5));
+                    rotateZ += interleave * 16;
+                    z += (i % 2) * 18;
+                }
+
+                if (fan > 0.02) {
+                    const fanAngle = (deckIndex - 0.5) * (isMobile ? 118 : 150);
+                    const fanRadius = isMobile ? 132 : 260;
+                    x = Math.sin(fanAngle * Math.PI / 180) * fanRadius * fan;
+                    y = tableY + Math.cos(fanAngle * Math.PI / 180) * (isMobile ? 36 : 72) * fan;
+                    z = 230 - Math.abs(deckIndex - 0.5) * 110;
+                    rotateZ = fanAngle * fan;
+                    rotateY = Math.sin(deckIndex * Math.PI) * 10;
+                    opacity = 0.95 - Math.abs(deckIndex - 0.5) * 0.18;
+                    scale = isMobile ? 0.56 : 0.66;
+                }
+
+                card.style.opacity = opacity;
+                card.style.zIndex = 700 + i;
+                card.style.filter = (i % 8 === 0) ? 'drop-shadow(0 0 18px rgba(212,175,55,0.42))' : '';
+                card.style.transform = `translateX(${x}px) translateY(${y}px) translateZ(${z}px) rotateZ(${rotateZ}deg) rotateY(${rotateY}deg) scale(${scale})`;
+            });
+        }
+
+        function updateCardPositions() {
+            if (currentState !== STATE.PICKING && currentState !== STATE.INTRO) return;
+
+            const cards = document.querySelectorAll('.card-wrapper');
+            const width = window.innerWidth;
+            
+            // Responsive Layout Calculation
+            // Base gap + factor of screen width
+            // This ensures on wide screens cards are spread out more
+            const cardWidthVar = getComputedStyle(document.documentElement).getPropertyValue('--card-width').trim();
+            const cardWidthPx = parseFloat(cardWidthVar) || 200;
+            const compactMedia = window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+            const isMobile = width <= 480 || compactMedia;
+            const gap = Math.min(
+                Math.max(cardWidthPx * (isMobile ? 0.85 : 1.15), width * (isMobile ? 0.12 : 0.18)),
+                cardWidthPx * (isMobile ? 1.25 : 2)
+            );
+            
+            // Calculate how many cards to show based on screen width
+            // Due to Z-depth, cards shrink, so we need more margin
+            // If gap is 300, and width is 1920 (half 960), we need ~3.2 cards.
+            // But Z-depth makes them squeeze. Let's be generous.
+            const visibleSideCount = Math.ceil((width / 2) / (gap * 0.5)) + 3;
+            
+            cards.forEach((card, i) => {
+                // Check if card is already picked
+                if (card.classList.contains('picked')) {
+                    return; // Skip positioning logic for picked cards
+                }
+
+                const dist = i - currentIndex;
+                
+                if (Math.abs(dist) > visibleSideCount) {
+                    card.style.display = 'none';
+                    return;
+                } else {
+                    card.style.display = 'block';
+                }
+
+                const x = dist * gap;
+                // Reduce Z-depth dropoff to keep peripheral cards larger/closer
+                const z = -Math.pow(Math.abs(dist), 1.3) * 50; 
+                
+                // Reduced rotation to keep back visible (prevent face peeking)
+                // Clamp rotation to max 45 degrees
+                let rotateY = dist * 5; 
+                if (rotateY > 45) rotateY = 45;
+                if (rotateY < -45) rotateY = -45;
+                
+                let scale = 1;
+                const isSelected = Math.round(currentIndex) === i;
+                
+                if (Math.abs(dist) < 0.5) {
+                    const selectedScaleBase = isMobile ? 1.06 : 1.2;
+                    const selectedScaleFalloff = isMobile ? 0.22 : 0.4;
+                    scale = selectedScaleBase - Math.abs(dist) * selectedScaleFalloff;
+                    card.style.zIndex = 1000;
+                } else {
+                    // Less aggressive scaling down for side cards
+                    scale = 1 - Math.min(Math.abs(dist) * 0.08, 0.4);
+                    card.style.zIndex = 1000 - Math.floor(Math.abs(dist) * 10);
+                }
+                
+                if (isSelected) {
+                     card.classList.add('selected');
+                } else {
+                     card.classList.remove('selected');
+                }
+
+                if (isFistHeld && chargeTargetIndex !== null && i === chargeTargetIndex) {
+                    scale *= chargeExtraScale;
+                    card.style.zIndex = 2000;
+                }
+                
+                card.style.transform = `translateX(${x}px) translateZ(${z}px) rotateY(${rotateY}deg) scale(${scale})`;
+            });
+        }
+
+        function updatePickedPositions() {
+            const cards = document.querySelectorAll('.card-wrapper');
+            
+            // Responsive spacing for picked cards
+            const width = window.innerWidth;
+            const compactMedia = window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+            const spread = (width <= 480 || compactMedia) ? Math.min(width * 0.18, 180) : Math.min(width * 0.3, 400);
+            
+            const positions = [-spread, 0, spread];
+            const labels = ["过去", "现在", "未来"];
+            
+            cards.forEach((card, i) => {
+                const x = positions[i];
+                // If this card is revealed, flip it
+                if (i < pickedCards.length) {
+                    const picked = pickedCards[i];
+                    // Reveal animation
+                    setTimeout(() => {
+                        card.classList.add('flipped');
+                        // Add reversed visual if needed
+                        if (picked.reversed) {
+                            // Find the front face and rotate it
+                            const front = card.querySelector('.card-front');
+                            if (front) {
+                                front.style.transform = 'rotateX(180deg)'; // Flip upside down
+                            }
+                        }
+                    }, i * 500 + 500); // Staggered reveal
+                }
+                
+                card.style.transform = `translateX(${x}px) scale(1.1)`;
+                card.style.zIndex = 10;
+                
+                // Add label if not exists
+                if (!card.querySelector('.label')) {
+                    const label = document.createElement('div');
+                    label.className = 'label';
+                    label.innerText = labels[i];
+                    label.style.position = 'absolute';
+                    label.style.bottom = '-40px';
+                    label.style.width = '100%';
+                    label.style.textAlign = 'center';
+                    label.style.color = '#d4af37';
+                    label.style.textShadow = '0 0 5px black';
+                    label.style.fontSize = '1.2rem';
+                    card.appendChild(label);
+                }
+            });
+        }
+
+        // --- 4. Controls & Hand Gestures ---
+        let lastHandX = -1;
+        let lastHandY = -1; // Track Y for cursor
+        
+        // Selection State
+        let fistHoldStart = 0;
+        let isFistHeld = false;
+        let lockedSelectIndex = null;
+        let chargeTargetIndex = null;
+        let chargeExtraScale = 1;
+        const SELECTION_HOLD_TIME = 1000; // 1 second as requested
+
+        // Interpretation Gesture State
+        let isPalmHeld = false;
+        let palmHoldStart = 0;
+        const INTERPRET_HOLD_TIME = 1500;
+
+        // Physics Constants
+        const FRICTION = 0.92;
+        const SENSITIVITY = 1.0; // Reduced for slower, controlled scrolling
+        const MAX_VELOCITY = 0.25; // Lower cap speed
+        
+        function distance2D(a, b) {
+            return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
+        }
+
+        function isFist(landmarks) {
+            // Check fingertips (8, 12, 16, 20) distance to wrist (0)
+            const wrist = landmarks[0];
+            const tips = [8, 12, 16, 20];
+            let avgDist = 0;
+            
+            tips.forEach(idx => {
+                const tip = landmarks[idx];
+                avgDist += distance2D(tip, wrist);
+            });
+            avgDist /= tips.length;
+            
+            // Threshold for fist (tuned for normalized coordinates)
+            return avgDist < 0.23; 
+        }
+
+        function isOpenPalm(landmarks) {
+             // Check fingertips (8, 12, 16, 20) distance to wrist (0)
+            const wrist = landmarks[0];
+            const tips = [8, 12, 16, 20];
+            let avgDist = 0;
+            
+            tips.forEach(idx => {
+                const tip = landmarks[idx];
+                avgDist += distance2D(tip, wrist);
+            });
+            avgDist /= tips.length;
+            
+            // Threshold for open palm (fingers extended)
+            return avgDist > 0.4; 
+        }
+
+        function isPinch(landmarks) {
+            const thumbTip = landmarks[4];
+            const indexTip = landmarks[8];
+            const wrist = landmarks[0];
+            const middleBase = landmarks[9];
+            const palmSize = Math.max(distance2D(wrist, middleBase), 0.08);
+            const pinchDistance = distance2D(thumbTip, indexTip) / palmSize;
+            const indexExtension = distance2D(indexTip, wrist);
+            const middleExtension = distance2D(landmarks[12], wrist);
+
+            return pinchDistance < 0.72 && indexExtension > 0.22 && middleExtension > 0.18 && !isFist(landmarks);
+        }
+
+        function hasGesture(handLandmarksList, detector) {
+            return handLandmarksList && handLandmarksList.some(detector);
+        }
+
+        function spawnChargeParticles(rect) {
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+            
+            // Spawn multiple particles
+            for(let i=0; i<2; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                
+                // Random offset within card area
+                const ox = (Math.random() - 0.5) * rect.width * 0.9;
+                const oy = (Math.random() - 0.5) * rect.height * 0.9;
+                
+                p.style.left = (x + ox) + 'px';
+                p.style.top = (y + oy) + 'px';
+                
+                // Varied properties
+                const size = 2 + Math.random() * 6;
+                p.style.width = size + 'px';
+                p.style.height = size + 'px';
+                
+                if(Math.random() > 0.6) {
+                    p.style.background = 'var(--accent-gold)';
+                    p.style.boxShadow = '0 0 8px var(--accent-gold)';
+                }
+                
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 800);
+            }
+        }
+
+        function spawnInterpretationParticles() {
+            for (let i = 0; i < 5; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                
+                const x = Math.random() * window.innerWidth;
+                const y = Math.random() * window.innerHeight;
+                
+                p.style.left = x + 'px';
+                p.style.top = y + 'px';
+                
+                const size = 3 + Math.random() * 8;
+                p.style.width = size + 'px';
+                p.style.height = size + 'px';
+                
+                p.style.background = 'var(--accent-gold)';
+                p.style.boxShadow = '0 0 10px var(--accent-gold)';
+                p.style.opacity = '0.8';
+                p.style.zIndex = '9999';
+                
+                // Animation: Float up
+                p.animate([
+                    { transform: 'translateY(0) scale(1)', opacity: 0.8 },
+                    { transform: `translateY(-100px) scale(0)`, opacity: 0 }
+                ], {
+                    duration: 1000 + Math.random() * 1000,
+                    easing: 'ease-out'
+                });
+                
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 2000);
+            }
+        }
+
+        function spawnTrail(x, y) {
+            const trail = document.createElement('div');
+            trail.className = 'cursor-trail';
+            trail.style.left = x + 'px';
+            trail.style.top = y + 'px';
+            // Random colors for coolness
+            const hue = (Date.now() / 10) % 360;
+            trail.style.background = `hsla(${hue}, 80%, 60%, 0.8)`;
+            trail.style.boxShadow = `0 0 10px hsla(${hue}, 80%, 60%, 0.8)`;
+            document.body.appendChild(trail);
+            setTimeout(() => trail.remove(), 500);
+        }
+
+        function updateChargeVisuals(isActive, x, y, progress) {
+            const ring = document.getElementById('charge-ring');
+            // Disable ring visual as requested (red circle)
+            ring.style.opacity = '0';
+            ring.style.display = 'none';
+            return;
+            
+            /* Previous logic disabled
+            if (!isActive) {
+                ring.style.opacity = '0';
+                ring.style.transform = `translate(-50%, -50%) scale(0)`;
+                return;
+            }
+            
+            ring.style.left = x + 'px';
+            ring.style.top = y + 'px';
+            ring.style.opacity = '1';
+            // Scale from 0.5 to 1.5 based on progress
+            const scale = 0.5 + progress; 
+            ring.style.transform = `translate(-50%, -50%) scale(${scale})`;
+            
+            // Change color based on progress
+            const r = 212 + (255-212)*progress;
+            const g = 175 - 175*progress; // Turn redder? Or whiter? Let's go Gold to White
+            const b = 55 + (255-55)*progress;
+            ring.style.borderColor = `rgb(${r},${g},${b})`;
+            */
+        }
+
+        function handleGesture(handLandmarks, allHandLandmarks = [handLandmarks]) {
+            // Allow processing in INTERPRETING and IDLE state too
+            if (currentState !== STATE.PICKING && currentState !== STATE.INTERPRETING && currentState !== STATE.IDLE && currentState !== STATE.SHUFFLING) return;
+            
+            const palm = handLandmarks[9]; 
+            const x = palm.x; 
+            const y = palm.y;
+
+            // Initialize lastHandX if needed
+            if (lastHandX === -1) {
+                lastHandX = x;
+                lastHandY = y;
+                return;
+            }
+
+            // Update Cursor Visuals
+            const cursor = document.getElementById('hand-cursor');
+            const screenX = (1 - x) * window.innerWidth; // Mirror X
+            const screenY = y * window.innerHeight;
+            
+            cursor.style.display = 'block';
+            cursor.style.left = screenX + 'px';
+            cursor.style.top = screenY + 'px';
+
+            // Always spawn trail for "cool" factor when moving
+            const distMoved = Math.sqrt(Math.pow(x - lastHandX, 2) + Math.pow(y - lastHandY, 2));
+            if (distMoved > 0.005) {
+                spawnTrail(screenX, screenY);
+            }
+
+            if (openingCinematicActive) {
+                lastHandX = x;
+                lastHandY = y;
+                return;
+            }
+
+            // --- START & INTERPRETATION LOGIC ---
+            if (currentState === STATE.IDLE) {
+                const progressContainer = document.getElementById('charge-progress-container');
+                const progressBar = document.getElementById('charge-progress-bar');
+                const singleOpenPalm = hasGesture(allHandLandmarks, isOpenPalm);
+                
+                if (singleOpenPalm) {
+                    if (!isPalmHeld) {
+                        isPalmHeld = true;
+                        palmHoldStart = Date.now();
+                        // Show progress bar
+                        progressContainer.style.display = 'block';
+                        progressBar.style.width = '0%';
+                        document.getElementById('status-text').innerText = "单手张开，牌阵正在醒来...";
+                    }
+                    
+                    const elapsed = Date.now() - palmHoldStart;
+                    const progress = Math.min(elapsed / INTERPRET_HOLD_TIME, 1.0);
+                    
+                    // Visuals
+                    if (Math.random() < 0.5) spawnInterpretationParticles();
+                    
+                    // Update Progress Bar
+                    progressBar.style.width = (progress * 100) + '%';
+                    
+                    if (elapsed > INTERPRET_HOLD_TIME) {
+                        // Trigger Action
+                        startGame();
+                        
+                        // Reset vars but keep state (modal will handle overlay)
+                        isPalmHeld = false;
+                        palmHoldStart = 0;
+                        progressContainer.style.display = 'none';
+                    }
+                } else {
+                    if (isPalmHeld) {
+                        isPalmHeld = false;
+                        palmHoldStart = 0;
+                        
+                        // Reset Visuals
+                        progressContainer.style.display = 'none';
+                        progressBar.style.width = '0%';
+
+                        document.getElementById('status-text').innerText = "请单手张开，开始洗牌";
+                    }
+                }
+                lastHandX = x;
+                lastHandY = y;
+                return; // Skip picking logic
+            }
+
+            if (currentState === STATE.SHUFFLING) {
+                const progressContainer = document.getElementById('charge-progress-container');
+                const progressBar = document.getElementById('charge-progress-bar');
+                const singleFist = hasGesture(allHandLandmarks, isFist);
+
+                if (singleFist) {
+                    if (!shuffleStopStart) {
+                        shuffleStopStart = Date.now();
+                        progressContainer.style.display = 'block';
+                        progressBar.style.width = '0%';
+                        document.getElementById('status-text').innerText = "单手握拳，牌阵即将停下...";
+                    }
+
+                    const elapsed = Date.now() - shuffleStopStart;
+                    const progress = Math.min(elapsed / SHUFFLE_STOP_HOLD_TIME, 1.0);
+                    progressBar.style.width = (progress * 100) + '%';
+                    if (Math.random() < 0.5) spawnInterpretationParticles();
+
+                    if (elapsed > SHUFFLE_STOP_HOLD_TIME) {
+                        stopShuffleAndBeginPicking();
+                        shuffleStopStart = 0;
+                        progressContainer.style.display = 'none';
+                        progressBar.style.width = '0%';
+                    }
+                } else if (shuffleStopStart) {
+                    shuffleStopStart = 0;
+                    progressContainer.style.display = 'none';
+                    progressBar.style.width = '0%';
+                    document.getElementById('status-text').innerText = "单手握拳停止洗牌";
+                }
+
+                lastHandX = x;
+                lastHandY = y;
+                return;
+            }
+
+            if (currentState === STATE.INTERPRETING) {
+                if (interpretationLocked) {
+                    lastHandX = x;
+                    lastHandY = y;
+                    return;
+                }
+                const progressContainer = document.getElementById('charge-progress-container');
+                const progressBar = document.getElementById('charge-progress-bar');
+                const singleFist = hasGesture(allHandLandmarks, isFist);
+
+                if (singleFist) {
+                    if (!isPalmHeld) {
+                        isPalmHeld = true;
+                        palmHoldStart = Date.now();
+                        progressContainer.style.display = 'block';
+                        progressBar.style.width = '0%';
+                        document.getElementById('status-text').innerText = "单手握拳，面纱正在松动...";
+                    }
+
+                    const elapsed = Date.now() - palmHoldStart;
+                    const progress = Math.min(elapsed / INTERPRET_HOLD_TIME, 1.0);
+                    progressBar.style.width = (progress * 100) + '%';
+                    if (Math.random() < 0.8) spawnInterpretationParticles();
+
+                    if (elapsed > INTERPRET_HOLD_TIME) {
+                        getAIInterpretation();
+                        isPalmHeld = false;
+                        palmHoldStart = 0;
+                        progressContainer.style.display = 'none';
+                    }
+                } else if (isPalmHeld) {
+                    isPalmHeld = false;
+                    palmHoldStart = 0;
+                    progressContainer.style.display = 'none';
+                    progressBar.style.width = '0%';
+                    document.getElementById('status-text').innerText = "请单手握拳，揭示命运";
+                }
+
+                lastHandX = x;
+                lastHandY = y;
+                return; // Skip picking logic
+            }
+
+            // --- ZONE BASED LOGIC (Replaced Movement Logic) ---
+            const width = window.innerWidth;
+            let targetV = 0;
+            const MAX_SCROLL_SPEED = 0.2; // Max speed at edge of screen
+            
+            if (screenX < width * 0.33) {
+                // LEFT ZONE (0 - 1/3)
+                // Speed increases as we get closer to the left edge (0)
+                const distFromCenter = (width * 0.33) - screenX;
+                const maxDist = width * 0.33;
+                const intensity = Math.min(distFromCenter / maxDist, 1.0); // 0 to 1
+                
+                targetV = -intensity * MAX_SCROLL_SPEED;
+                highlightDirection('left');
+            } else if (screenX > width * 0.66) {
+                // RIGHT ZONE (2/3 - 1)
+                // Speed increases as we get closer to the right edge (width)
+                const distFromCenter = screenX - (width * 0.66);
+                const maxDist = width * 0.34;
+                const intensity = Math.min(distFromCenter / maxDist, 1.0); // 0 to 1
+                
+                targetV = intensity * MAX_SCROLL_SPEED;
+                highlightDirection('right');
+            } else {
+                // CENTER ZONE (1/3 - 2/3)
+                // Stop Scrolling
+                targetV = 0;
+                
+                // Only clear highlights if not selecting
+                if (!isFistHeld) resetHighlights();
+            }
+            
+            // Smoothly interpolate velocity towards target
+            // This prevents jerky starts/stops
+            velocity = velocity * 0.8 + targetV * 0.2;
+
+            // --- SELECTION LOGIC (Middle 1/3 + pinch hold) ---
+            const inCenterZone = screenX > width * 0.33 && screenX < width * 0.66;
+            const pinchDetected = isPinch(handLandmarks);
+
+            if (pinchDetected && inCenterZone) {
+                // Cursor stays same shape/color
+                
+                if (!isFistHeld) {
+                    // Start Holding
+                    isFistHeld = true;
+                    fistHoldStart = Date.now();
+                    lockedSelectIndex = Math.round(currentIndex);
+                    chargeTargetIndex = lockedSelectIndex;
+                    chargeExtraScale = 1;
+                    highlightDirection('select');
+                }
+                
+                // Calculate Progress
+                const elapsed = Date.now() - fistHoldStart;
+                const progress = Math.min(elapsed / SELECTION_HOLD_TIME, 1.0);
+                chargeExtraScale = 1 + progress * 0.15;
+                
+                // Glow Effect on Target Card
+                const targetIdx = lockedSelectIndex ?? Math.round(currentIndex);
+                const cards = document.querySelectorAll('.card-wrapper');
+                cards.forEach(card => {
+                    if (parseInt(card.dataset.index) === targetIdx) {
+                        // White glow increasing with progress - Intensified
+                        const glowSize = 30 + (progress * 100);
+                        const glowAlpha = 0.8 + (progress * 0.2); // Starts bright, stays bright
+                        // Multiple layers for intense glow
+                        card.style.boxShadow = `
+                            0 0 ${glowSize}px rgba(255, 255, 255, ${glowAlpha}),
+                            0 0 ${glowSize * 0.5}px rgba(255, 255, 255, 1),
+                            inset 0 0 30px rgba(255, 255, 255, 0.5)
+                        `;
+                        card.style.filter = `brightness(${1 + progress * 1.5})`; // Make it blindingly bright
+                        card.style.zIndex = 2000; // Ensure on top
+                        
+                        // Spawn Particles
+                        spawnChargeParticles(card.getBoundingClientRect());
+                        
+                    } else {
+                         // Reset others if needed, though usually handled in updateCardPositions
+                         // We should let updateCardPositions handle base state, but here we override.
+                         card.style.filter = ''; // Reset filter
+                         card.style.boxShadow = ''; // Reset shadow
+                    }
+                });
+
+                updateChargeVisuals(true, screenX, screenY, progress);
+                
+                if (elapsed > SELECTION_HOLD_TIME) {
+                    // Trigger Selection
+                    selectCard();
+                    
+                    // Reset
+                    isFistHeld = false;
+                    fistHoldStart = 0;
+                    lockedSelectIndex = null;
+                    chargeTargetIndex = null;
+                    chargeExtraScale = 1;
+                    updateChargeVisuals(false);
+                    
+                    // Cleanup any remaining glow immediately on select (or keep it as feedback?)
+                    // Actually selectCard hides the card, so we are fine.
+                    
+                    // Success Burst
+                    const ring = document.createElement('div');
+                    ring.style.position = 'absolute';
+                    ring.style.left = screenX + 'px';
+                    ring.style.top = screenY + 'px';
+                    ring.style.width = '100px';
+                    ring.style.height = '100px';
+                    ring.style.border = '4px solid white';
+                    ring.style.borderRadius = '50%';
+                    ring.style.transform = 'translate(-50%, -50%)';
+                    ring.style.animation = 'pulseRing 0.5s ease-out'; 
+                    document.body.appendChild(ring);
+                    setTimeout(() => ring.remove(), 500);
+                }
+                
+            } else {
+                // cursor.classList.remove('grabbing');
+                if (isFistHeld) {
+                    // Cancelled
+                    isFistHeld = false;
+                    fistHoldStart = 0;
+                    lockedSelectIndex = null;
+                    chargeTargetIndex = null;
+                    chargeExtraScale = 1;
+                    updateChargeVisuals(false);
+                    resetHighlights();
+                    
+                    // Reset card styles immediately
+                    const cards = document.querySelectorAll('.card-wrapper');
+                    cards.forEach(card => {
+                        card.style.filter = '';
+                        card.style.boxShadow = '';
+                    });
+                }
+            }
+            
+            lastHandX = x;
+            lastHandY = y;
+        }
+
+        let targetIndex = 0; // Target for intro animation
+
+        function gameLoop() {
+            if (currentState === STATE.IDLE || currentState === STATE.SHUFFLING) {
+                updateCeremonyCardPositions();
+            }
+
+            if (currentState === STATE.INTRO) {
+                // Smoothly interpolate currentIndex to targetIndex
+                const dist = targetIndex - currentIndex;
+                // Exponential ease out
+                currentIndex += dist * 0.05;
+                
+                // Check if close enough to stop intro
+                if (Math.abs(dist) < 0.1) {
+                    currentIndex = targetIndex;
+                    currentState = STATE.PICKING;
+                    document.getElementById('status-text').innerText = "两指掐合，选中命运之牌";
+                    // Show picked zone slots
+                    document.getElementById('picked-zone').style.display = 'flex';
+                }
+                updateCardPositions();
+            }
+            
+            if (currentState === STATE.PICKING) {
+                if (isFistHeld && lockedSelectIndex !== null) {
+                    currentIndex = lockedSelectIndex;
+                    velocity = 0;
+                } else {
+                    // Apply Velocity
+                    currentIndex += velocity;
+                    
+                    // Apply Friction
+                    velocity *= FRICTION;
+                    
+                    // Stop if very slow
+                    if (Math.abs(velocity) < 0.0001) velocity = 0;
+
+                    // Bounds Checking with Bounce/Damping
+                    if (currentIndex < 0) {
+                        currentIndex = 0;
+                        velocity = -velocity * 0.5; // Bounce
+                    }
+                    if (currentIndex > currentDeck.length - 1) {
+                        currentIndex = currentDeck.length - 1;
+                        velocity = -velocity * 0.5; // Bounce
+                    }
+                }
+                
+                updateCardPositions();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        function highlightDirection(dir) {
+            resetHighlights();
+            if (dir === 'left') document.getElementById('zone-right').classList.add('active'); // Visual Right is Swipe Left source?
+            // Actually let's just highlight the side corresponding to movement
+            // Hand moves Left -> Highlight Left Zone
+            if (dir === 'left') document.getElementById('zone-left').classList.add('active'); // Wait, Left Zone is visually on Left
+            if (dir === 'right') document.getElementById('zone-right').classList.add('active');
+            if (dir === 'select') {
+                document.getElementById('zone-center').classList.add('active');
+                document.getElementById('icon-select').classList.add('active');
+            }
+        }
+        
+        function resetHighlights() {
+            document.getElementById('zone-left').classList.remove('active');
+            document.getElementById('zone-right').classList.remove('active');
+            document.getElementById('zone-center').classList.remove('active');
+            document.getElementById('icon-select').classList.remove('active');
+        }
+
+        function stopShuffleAndBeginPicking() {
+            currentDeck = shuffle([...currentDeck]);
+            currentState = STATE.INTRO;
+            targetIndex = Math.floor(currentDeck.length / 2);
+            currentIndex = currentDeck.length + 5;
+            velocity = 0;
+            document.getElementById('status-text').innerText = "洗牌完成，牌阵正在展开...";
+            renderDeck();
+            updateCardPositions();
+        }
+
+        // Start Loop
+        requestAnimationFrame(gameLoop);
+
+        function navigateDeck(dir) {
+            // Keyboard support updates velocity for consistency
+            velocity += dir * 0.1;
+            if (dir < 0) highlightDirection('left');
+            if (dir > 0) highlightDirection('right');
+            setTimeout(resetHighlights, 200);
+        }
+
+        function selectCard() {
+            if (currentState !== STATE.PICKING) return;
+            
+            // Select the card currently at the integer center
+            const selectedIdxInt = Math.round(currentIndex);
+            
+            // Check if valid
+            if (selectedIdxInt < 0 || selectedIdxInt >= currentDeck.length) return;
+            
+            // Check if already picked (though we remove them from flow usually)
+            // But with splicing logic, we need to be careful.
+            // New logic: We DON'T splice. We just mark them.
+            
+            const selectedCard = currentDeck[selectedIdxInt];
+            
+            // Check if this specific card ID is already picked
+            if (pickedCards.some(p => p.card.id === selectedCard.id)) return;
+            
+            // Mark visually in the deck
+            const cardElements = document.querySelectorAll('.card-wrapper');
+            let sourceRect = null;
+            
+            cardElements.forEach(el => {
+                if (parseInt(el.dataset.index) === selectedIdxInt) {
+                    el.classList.add('picked');
+                    el.style.opacity = '0'; // Hide from deck
+                    sourceRect = el.getBoundingClientRect();
+                }
+            });
+
+            // Add to picked list
+            const isReversed = Math.random() < 0.3;
+            pickedCards.push({
+                card: selectedCard,
+                reversed: isReversed,
+                position: ['过去', '现在', '未来'][pickedCards.length]
+            });
+
+            // Update Status
+            document.getElementById('status-text').innerText = `已选卡牌 ${pickedCards.length}/3`;
+
+            // Animate to Slot
+            const slotIndex = pickedCards.length - 1;
+            const slot = document.getElementById(`slot-${slotIndex}`);
+            if (slot) {
+                slot.classList.add('filled');
+                const miniCard = document.createElement('div');
+                miniCard.className = 'mini-card';
+                miniCard.style.backgroundImage = `url("${CARD_BACK_IMAGE}")`;
+                slot.appendChild(miniCard);
+            }
+
+            if (pickedCards.length === 3) {
+                setTimeout(finishPicking, 1000);
+            }
+        }
+
+        function finishPicking() {
+            currentState = STATE.REVEALING;
+            document.getElementById('status-text').innerText = "命运已揭示";
+            document.getElementById('gesture-guide').style.opacity = '0';
+            
+            // Hide picked zone (we will move them to center scene)
+            document.getElementById('picked-zone').style.opacity = '0';
+            
+            renderDeck(); // Will switch to reveal layout
+            
+            setTimeout(() => {
+                // All cards revealed after animation
+                currentState = STATE.INTERPRETING;
+                const btn = document.getElementById('interpret-btn');
+                btn.style.display = 'inline-block';
+                btn.onclick = () => getAIInterpretation();
+                document.getElementById('status-text').innerText = "单手握拳，或点击按钮揭示命运";
+            }, 2500);
+        }
+        
+        function showSimpleMeaning() {
+             const modal = document.getElementById('interpretation-modal');
+             const content = document.getElementById('interpretation-content');
+             
+             let html = '';
+             pickedCards.forEach(p => {
+                 html += `<h3>${p.position}: ${p.card.name} ${p.reversed ? '(逆位)' : '(正位)'}</h3>`;
+                 html += `<p>这张牌象征着你 ${p.position} 的关键影响。完整解读将基于内置 Waite 体系牌义生成。</p>`;
+             });
+             
+             content.innerHTML = html;
+             modal.style.display = 'block';
+        }
+
+        // --- 5. MediaPipe Setup ---
+        async function setupCamera() {
+            const videoElement = document.getElementById('webcam-preview');
+            
+            const hands = new Hands({locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+            }});
+            
+            hands.setOptions({
+                maxNumHands: 2,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.7
+            });
+            
+            hands.onResults((results) => {
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    handleGesture(results.multiHandLandmarks[0], results.multiHandLandmarks);
+                }
+            });
+            
+            const camera = new Camera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({image: videoElement});
+                },
+                width: 320,
+                height: 240
+            });
+            
+            return camera;
+        }
+
+        // --- 6. Local Interpretation ---
+        async function getAIInterpretation() {
+            if (interpretationLocked) return;
+            interpretationLocked = true;
+
+            const modal = document.getElementById('interpretation-modal');
+            const content = document.getElementById('interpretation-content');
+            const reveal = document.getElementById('mystic-reveal');
+            const markdown = buildLocalInterpretationMarkdown();
+
+            document.getElementById('loading-spinner').style.display = 'none';
+            document.getElementById('interpret-btn').style.display = 'none';
+            if (window.marked && typeof window.marked.parse === 'function') {
+                content.innerHTML = window.marked.parse(markdown);
+            } else {
+                content.textContent = markdown;
+            }
+            modal.style.display = 'none';
+            modal.classList.remove('revealed');
+            reveal.classList.remove('active');
+            void reveal.offsetWidth;
+            reveal.classList.add('active');
+            document.getElementById('status-text').innerText = "命运的面纱正在打开...";
+
+            setTimeout(() => {
+                reveal.classList.remove('active');
+                modal.style.display = 'block';
+                modal.classList.add('revealed');
+                currentState = STATE.READING_DONE;
+                document.getElementById('status-text').innerText = "本地解读已生成";
+            }, 1050);
+        }
+
+        // --- 7. Initialization ---
+
+        function startGame() {
+            if (assetsFailed) {
+                preloadDeckAssets();
+                return;
+            }
+            if (!assetsReady) {
+                updateIdleStatus();
+                return;
+            }
+            document.getElementById('start-btn').style.display = 'none';
+            document.getElementById('interpret-btn').style.display = 'none';
+            document.getElementById('interpretation-modal').style.display = 'none';
+            document.getElementById('status-text').innerText = "洗牌开始，单手握拳停止";
+            
+            // Start Game Flow
+            currentDeck = shuffle([...FULL_DECK]); // Shuffle internal data
+            pickedCards = [];
+            interpretationLocked = false;
+            shuffleStopStart = 0;
+            isPalmHeld = false;
+            palmHoldStart = 0;
+            velocity = 0;
+            currentIndex = Math.floor(currentDeck.length / 2);
+
+            document.getElementById('picked-zone').style.opacity = '1';
+            document.getElementById('picked-zone').style.display = 'none';
+            for (let i = 0; i < 3; i++) {
+                const slot = document.getElementById(`slot-${i}`);
+                if (slot) {
+                    slot.classList.remove('filled');
+                    slot.innerHTML = '';
+                }
+            }
+            
+            currentState = STATE.SHUFFLING;
+            shuffleSeed = Math.random() * 1000;
+            
+            renderDeck(); // Render cards
+            updateCeremonyCardPositions();
+        }
+
+        async function initCameraFlow() {
+             try {
+                const camera = await setupCamera();
+                await camera.start();
+                
+                // Camera success
+                cameraReady = true;
+                cameraError = false;
+                document.getElementById('start-btn').style.display = 'none';
+                updateIdleStatus();
+             } catch (e) {
+                console.error(e);
+                cameraReady = false;
+                cameraError = true;
+                document.getElementById('status-text').innerText = "需要摄像头权限以进行手势控制";
+                const btn = document.getElementById('start-btn');
+                btn.style.display = 'block';
+                btn.innerText = "允许摄像头";
+                btn.onclick = () => {
+                    initCameraFlow(); // Retry
+                };
+             }
+        }
+        
+        // Auto-start camera on load
+        preloadDeckAssets();
+        initCameraFlow();
+
+        // Initialize Background
+        initStars();
+        
+        // Keyboard fallback for testing
+        window.addEventListener('keydown', (e) => {
+            if (currentState !== STATE.PICKING) return;
+            if (e.key === 'ArrowLeft') {
+                navigateDeck(-1);
+                highlightIcon('icon-left');
+            }
+            if (e.key === 'ArrowRight') {
+                navigateDeck(1);
+                highlightIcon('icon-right');
+            }
+            if (e.key === 'ArrowUp' || e.key === ' ') {
+                selectCard();
+                highlightIcon('icon-select');
+            }
+        });
+
+    </script>
+</body>
+</html>
