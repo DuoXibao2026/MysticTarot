@@ -1,4 +1,4 @@
-# Mystic Tarot | 神秘塔罗
+# Mystic Tarot | 神秘塔罗牌
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
